@@ -131,6 +131,7 @@ button{font:inherit;color:inherit}
 .gbar .row{gap:8px}
 .gbar .when{font-family:var(--display);font-size:20px}
 .mbar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:6px}
+.drow{display:flex;align-items:center;gap:8px}.drow .mbar{flex:1}.spd{margin-top:6px;padding:2px 10px;font-size:15px}
 .mbar.en{margin-top:2px}.mbar.en i{background:var(--sun)}
 .mbar i{display:block;height:100%;background:var(--coral)}
 .mbar.goal i{background:var(--leaf)}
@@ -676,7 +677,7 @@ const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * M
 const ALL = [...CO, ...ETFS];
 const byId = id => ALL.find(x => x.id === id);
 
-let S = { view:'home', tab:'wallet', filter:'전체', qty:1, paused:true };
+let S = { view:'home', tab:'wallet', filter:'전체', qty:1, paused:true, speed:1, acc:0 };
 
 /* ---------- 게임 엔진 ---------- */
 function newGame(){
@@ -752,13 +753,17 @@ function endGame(why){
   saveG();
 }
 const running = () => G && !G.over && !G.modal && !S.paused && !S.sheet && !S.rest && S.view === 'game' && !document.hidden;
+// 배속(1·2·4·8배): 8배속 간격으로 돌고, 쌓인 배속이 8이 되면 하루가 지난다. 쉬는 시간은 실제 흐른 시간으로 센다
+const MAXSPD = 8, SLICE = G0.TICK / MAXSPD;
 setInterval(() => {
   if (!running()) return;
-  step(); if (G.day % 5 === 0) saveG();
-  S.played = (S.played || 0) + G0.TICK / 1000;
+  S.played = (S.played || 0) + SLICE / 1000;
   if (S.played % G0.REST === 0) S.rest = true;
+  S.acc += S.speed;
+  if (S.acc < MAXSPD && !S.rest) return;
+  if (S.acc >= MAXSPD){ S.acc -= MAXSPD; step(); if (G.day % 5 === 0) saveG(); }
   render();
-}, G0.TICK);
+}, SLICE);
 document.addEventListener('visibilitychange', () => { if (document.hidden && G){ saveG(); } });
 
 /* ---------- 화면: 배우기 ---------- */
@@ -849,7 +854,7 @@ function gameView(){
   const gbar = `<div class="gbar"><div class="row between">
       <span class="when">${ym(mon)} ${G.day + 1}일</span>
       <span class="money"><span class="pill">🪙 ${fmt(G.cash)}</span><button class="icon" data-a="pause">${S.paused ? '▶ 계속' : '⏸ 멈춤'}</button></span></div>
-    <div class="mbar" title="이번 달 지나간 날"><i style="width:${G.day / G0.DAYS * 100}%"></i></div>
+    <div class="drow"><div class="mbar" title="이번 달 지나간 날"><i style="width:${G.day / G0.DAYS * 100}%"></i></div><button class="icon spd" data-a="speed" title="하루가 지나가는 빠르기">⏩ ${S.speed}x</button></div>
     <div class="row between small" style="margin-top:4px"><span>[[재산]] <b>${fmt(w.total)}</b>코인</span><span>${Math.floor((G0.MONTHS - mon) / 12)}년 ${(G0.MONTHS - mon) % 12}달 남음</span></div>
     ${G.note && G.note.m === G.month ? `<p class="small" style="margin:2px 0 0">${G.note.t.join(' · ')} <button class="term" data-a="auto">매달 묻기로</button></p>` : ''}
     ${has('shop') ? `<div class="row between small" style="margin-top:2px"><span>⚡ 기운 <b>${G.en}</b></span><span>${G.en < G0.TIRED ? '지쳤어요! 월급이 줄었어요. 상점에서 기운을 채워요' : G.en < 50 ? '조금 지쳐 가요. 가끔은 쉬어 가요' : '힘이 넘쳐요'}</span></div>
@@ -1077,6 +1082,7 @@ const ACTIONS = {
   close(b, e){ if (e.target.closest('.sheet') && !e.target.closest('[data-a="close"].btn')) return; S.sheet = null; },
   new(){ newGame(); S.tab = 'wallet'; S.filter = '전체'; },
   pause(){ S.paused = !S.paused; },
+  speed(){ S.speed = S.speed >= MAXSPD ? 1 : S.speed * 2; S.acc = 0; },
   gtab(b){ S.tab = b.dataset.v; window.scrollTo(0, 0); },
   filter(b){ S.filter = b.dataset.v; },
   co(b){ S.sheet = { type:'co', id:b.dataset.id }; S.qty = 1; },
