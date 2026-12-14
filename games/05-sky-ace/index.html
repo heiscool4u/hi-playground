@@ -1156,15 +1156,44 @@ window.addEventListener('keyup', e => { const act = KEYMAP[e.code]; if (act) rel
 window.addEventListener('blur', () => { resetInput(); pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { resetInput(); pause(); } });
 
+// 방향키: 손가락을 댄 채 미끄러뜨리면 손가락이 있는 쪽으로 계속 움직인다(누른 버튼에 묶이지 않음)
+function bindStick(box, dirs, dead, onMenu) {
+  const btn = d => box.querySelector(`[data-act="${d}"]`);
+  let id = null, held = new Set();
+  const set = next => {
+    dirs.forEach(d => { const on = next.has(d); if (on === held.has(d)) return; btn(d).classList.toggle('on', on); if (on) press(d); else release(d); });
+    held = next;
+  };
+  const aim = e => {
+    const r = box.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5, s = new Set();
+    if (x < -dead) s.add('left'); if (x > dead) s.add('right');
+    if (dirs.includes('up')) { if (y < -dead) s.add('up'); if (y > dead) s.add('down'); }
+    return s;
+  };
+  const end = e => { if (e.pointerId !== id) return; id = null; set(new Set()); };
+  box.addEventListener('pointerdown', e => {
+    e.preventDefault(); Sound.init();
+    if (G.state !== 'playing') { onMenu(aim(e)); return; }
+    id = e.pointerId; set(aim(e));
+  });
+  box.addEventListener('pointermove', e => { if (e.pointerId === id) set(aim(e)); });
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') end(e); }); // 터치는 뗄 때까지 손가락을 따라간다
+  box.addEventListener('contextmenu', e => e.preventDefault());
+  window.addEventListener('blur', () => { id = null; held.forEach(d => btn(d).classList.remove('on')); held = new Set(); });
+}
+const DIRS = ['up', 'down', 'left', 'right'];
+bindStick(document.querySelector('#pad .dpad'), DIRS, 0.12, s => { if (s.has('up')) menuInput('ok'); });
 document.querySelectorAll('#pad [data-act]').forEach(b => {
   const act = b.dataset.act;
+  if (DIRS.includes(act)) return;
   b.addEventListener('pointerdown', e => {
     e.preventDefault();
     b.classList.add('on');
     try { b.setPointerCapture(e.pointerId); } catch (err) { /* 일부 브라우저 미지원 */ }
     Sound.init();
     if (G.state === 'playing' || act === 'pause') press(act);
-    else if (act === 'fire' || act === 'up') menuInput('ok');
+    else if (act === 'fire') menuInput('ok');
   });
   const up = () => { b.classList.remove('on'); release(act); };
   b.addEventListener('pointerup', up);

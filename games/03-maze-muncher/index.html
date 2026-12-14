@@ -708,6 +708,10 @@ window.addEventListener('keydown', e => {
   const code = e.code;
   if (code === 'KeyM') { if (!e.repeat) toggleBgm(); return; }
   if (code === 'KeyP' || code === 'Escape') { e.preventDefault(); if (e.repeat) return; togglePause(); return; }
+  if ((code === 'Enter' || code === 'NumpadEnter') && !e.repeat && $('#scrOver').getClientRects().length) {
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') return; // 포커스된 버튼은 브라우저가 누른다
+    e.preventDefault(); startGame(); return;
+  }
   const d = KEYMAP[code];
   if (d != null) { e.preventDefault(); setWant(d); }
 });

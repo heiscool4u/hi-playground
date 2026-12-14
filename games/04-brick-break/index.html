@@ -404,10 +404,18 @@ function splitBalls() {
 function makeStuckBall() {
   return { x: G.paddle.x, y: PADDLE_Y - PADDLE_H / 2 - BALL_R, r: BALL_R, dx: 0, dy: -1, speed: baseSpeed(G.stage), stuck: true, off: 0, dead: false, trail: [] };
 }
+// 완전히 수직으로 튀면 같은 자리만 영원히 오가므로 최소 각도를 둔다(정가운데면 좌우 무작위)
+const MIN_ANG = 10 * Math.PI / 180;
+function aimAngle(off, maxDeg) {
+  const ang = off * (maxDeg * Math.PI / 180);
+  if (Math.abs(ang) >= MIN_ANG) return ang;
+  const dir = ang < 0 ? -1 : ang > 0 ? 1 : (Math.random() < 0.5 ? -1 : 1);
+  return dir * MIN_ANG;
+}
 function launchBall(ball) {
   ball.stuck = false;
   const off = clamp(ball.off / (G.paddle.w / 2), -1, 1);
-  const ang = off * (50 * Math.PI / 180);
+  const ang = aimAngle(off, 50);
   ball.dx = Math.sin(ang); ball.dy = -Math.cos(ang);
   Sound.sfx('launch');
 }
@@ -448,7 +456,7 @@ function stepBallSub(ball, dist) {
     } else {
       ball.x = nx; ball.y = top - ball.r;
       const off = clamp((nx - G.paddle.x) / (G.paddle.w / 2), -1, 1);
-      const ang = off * (62 * Math.PI / 180);
+      const ang = aimAngle(off, 62);
       ball.dx = Math.sin(ang); ball.dy = -Math.cos(ang);
       Sound.sfx('paddle');
     }

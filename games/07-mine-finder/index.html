@@ -494,6 +494,7 @@ window.addEventListener('keydown', e => {
   const btnFocused = ovOpen && active && active.tagName === 'BUTTON';
   if ((code === 'Enter' || code === 'Space') && btnFocused) return; // 포커스된 버튼은 브라우저가 누른다
   if (code === 'F2') { e.preventDefault(); startGame(); return; }
+  if ((code === 'Enter' || code === 'NumpadEnter') && !e.repeat && $('#scrOver').getClientRects().length) { e.preventDefault(); startGame(); return; }
   if (code === 'KeyM') { if (!e.repeat) toggleMute(); return; }
   if (code === 'KeyP' || code === 'Escape') {
     e.preventDefault();
