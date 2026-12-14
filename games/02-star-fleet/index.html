@@ -823,6 +823,7 @@ function gameOver() {
   G.state = 'over'; G.overShown = false;
   resetInput(); Sound.bgmStop(); Sound.sfx('over');
   G.rank = saveScore();
+  setTimeout(() => { if (G.state === 'over' && !G.overShown) showGameOver(); }, 1200); // 폭발을 잠깐 보여 준 뒤 결과 화면
 }
 function saveScore() {
   const key = 'ra-02-scores-' + G.difficulty;
