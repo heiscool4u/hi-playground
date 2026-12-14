@@ -7,7 +7,7 @@
 <meta name="description" content="차와 통나무 사이를 폴짝폴짝, 개구리를 집까지 안전하게. PC 키보드와 모바일 터치 모두 지원합니다.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="개구리 집 찾기 | 추억의 오락실">
-<meta property="og:description" content="5차선 도로와 강을 건너 집 5칸을 채우세요. 판이 오를수록 빨라지고 뱀과 악어까지 나타납니다.">
+<meta property="og:description" content="도로와 강을 건너 떠다니는 연잎 네 장에 모두 올라가세요. 판이 오를수록 빨라지고 소용돌이가 나타납니다.">
 <meta property="og:url" content="https://heiscool4u.github.io/retro-arcade/games/08-frog-road/">
 <meta property="og:image" content="https://heiscool4u.github.io/retro-arcade/games/08-frog-road/og.png">
 <meta name="theme-color" content="#0a0c18">
@@ -83,7 +83,7 @@ body.touch .help{display:none}
 <body>
 <div id="app">
   <header id="hdr">
-    <div class="logo"><b>ROAD HOP</b> · <a href="../../#arcade" class="home">추억의 오락실</a></div>
+    <div class="logo"><b>개구리 집 찾기</b> · <a href="../../#arcade" class="home">추억의 오락실</a></div>
     <div class="tb">
       <button class="icon" id="btnPause" title="일시정지 (P)">II</button>
       <button class="icon" id="btnMute" title="소리 켜기/끄기 (M)" aria-pressed="false">♪</button>
@@ -160,11 +160,12 @@ body.touch .help{display:none}
 'use strict';
 
 // ================= 격자·규칙 상수 =================
-const COLS = 15, ROWS = 13;                 // 0=맨 위 집 줄 … 12=맨 아래 출발 줄
-const HOME_ROW = 0, MID_ROW = 6, START_ROW = 12;
-const RIVER_ROWS = [1, 2, 3, 4, 5];
-const ROAD_ROWS = [7, 8, 9, 10, 11];
-const SLOT_COLS = [1, 4, 7, 10, 13];        // 집 5칸 위치, 나머지는 못 들어가는 산울타리
+const COLS = 15, ROWS = 12;                 // 0=맨 위 연못 줄 … 11=맨 아래 출발 줄
+const HOME_ROW = 0, MID_ROW = 5, CROSS_ROW = 8, START_ROW = 11;  // MID_ROW=잔디 쉼터, CROSS_ROW=횡단보도 쉼터
+const RIVER_ROWS = [1, 2, 3, 4];
+const ROAD_ROWS = [6, 7, 9, 10];
+const PAD_N = 4, PAD_W = 1.2, PAD_SPEED = 0.3;   // 연잎 4장: 폭(칸), 떠다니는 속도(칸/초)
+const PAD_ZONE = COLS / PAD_N;                    // 연잎마다 자기 구역 안에서만 오가므로 서로 겹치지 않는다
 const START_COL = 7;
 
 const HUD_H = 1.2, BAR_H = 0.6;             // 캔버스 안, 위쪽 HUD 띠 / 아래쪽 시간 막대 높이(칸 단위)
@@ -172,10 +173,10 @@ const TOTAL_W = COLS, TOTAL_H = HUD_H + ROWS + BAR_H;
 
 const HOP_MS = 140, DEATH_MS = 550;
 const FROG_HALF = 0.28, VEH_MARGIN = 0.1, LOG_MARGIN = 0.08;
-const FORWARD_PTS = 10, HOME_BASE = 50, FLY_BONUS = 200, TIME_BONUS_PER_SEC = 20;
-const STAGE_CLEAR_BASE = 1000, ONEUP_STEP = 10000, LIVES_START = 5;
-const GATOR_OPEN_MS = 2200, GATOR_CLOSED_MS = 2600;
-const SURF_MS = 4000, WARN_MS = 900, SUB_MS = 1600, TURTLE_CYCLE = SURF_MS + WARN_MS + SUB_MS;
+const FORWARD_PTS = 5, PAD_PTS = 100, GLOW_BONUS = 150, TIME_BONUS_PER_SEC = 10;
+const STAGE_CLEAR_BONUS = 500, ONEUP_STEP = 5000, LIVES_START = 5;
+const GLOW_LIFE_MS = 6000, GLOW_HIT = 0.5, VORTEX_HIT = 0.5;
+const UP_MS = 4000, WOBBLE_MS = 900, UNDER_MS = 1600, STONE_CYCLE = UP_MS + WOBBLE_MS + UNDER_MS;
 
 const DIFF = {
   easy:   { label: '쉬움',   speedMul: 0.8,  time: 30000 },
@@ -190,18 +191,18 @@ const DIFF_DESC = {
 };
 
 // 차종별 정의: w=차선 위 폭(칸), spd=기준 속도(칸/초)
-const VEHICLE_TYPES = ['car', 'racecar', 'truck', 'bus', 'bulldozer', 'tiller'];
+const VEHICLE_TYPES = ['taxi', 'bus', 'moto', 'tiller', 'truck', 'bike'];
 const VDEF = {
-  car:       { w: 0.85, spd: 2.3, color: '#e0483f' },
-  racecar:   { w: 0.8,  spd: 3.6, color: '#f2c230' },
-  truck:     { w: 1.6,  spd: 1.6, color: '#4a7fd6' },
-  bus:       { w: 1.85, spd: 1.4, color: '#f0a030' },
-  bulldozer: { w: 1.55, spd: 1.0, color: '#c78a2e' },
-  tiller:    { w: 1.15, spd: 1.2, color: '#5a9e4a' }, // 경운기
+  taxi:   { w: 0.9,  spd: 2.3, color: '#f2c230' },
+  bus:    { w: 1.85, spd: 1.4, color: '#4a9e6a' },
+  moto:   { w: 0.7,  spd: 3.2, color: '#e0483f' },
+  tiller: { w: 1.15, spd: 1.2, color: '#c78a2e' }, // 경운기
+  truck:  { w: 1.6,  spd: 1.6, color: '#4a7fd6' },
+  bike:   { w: 0.7,  spd: 1.5, color: '#8a5ad6' },
 };
 
-const DEATH_SFX = { car: 'crash', wall: 'crash', water: 'splash', time: 'buzzer', gator: 'bite', snake: 'bite' };
-const DEATH_TXT = { car: '꽝!', wall: '쿵!', water: '풍덩!', time: '시간 초과!', gator: '앙!', snake: '쉭!' };
+const DEATH_SFX = { car: 'crash', wall: 'crash', water: 'splash', time: 'buzzer', vortex: 'splash' };
+const DEATH_TXT = { car: '꽝!', wall: '쿵!', water: '풍덩!', time: '시간 초과!', vortex: '빙글!' };
 
 function mix(hex, t) {
   const n = parseInt(hex.slice(1), 16), k = t > 0 ? 255 : 0, a = Math.abs(t);
@@ -224,7 +225,7 @@ const saveSettings = () => store.set('ra-08-settings', settings);
 
 // ================= 사운드 (Web Audio로 직접 합성) =================
 const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
-// 이 게임을 위해 직접 작곡한 짧은 8비트풍 선율(원작 게임 음악 아님)
+// 이 게임을 위해 직접 작곡한 짧은 8비트풍 선율
 const MEL = [
   [62,1],[66,1],[69,1],[73,1], [71,1],[69,1],[66,1],[62,1],
   [64,1],[67,1],[71,1],[74,1], [72,1],[69,1],[67,1],[64,1],
@@ -309,11 +310,10 @@ const Sound = {
 const SFX = {
   hop:    (s, t) => s.note(520, t, 0.05, 'square', 0.05, null, 620),
   home:   (s, t) => s.seq([523, 659, 784, 1047], t, 0.06),
-  fly:    (s, t) => s.seq([784, 988, 1319], t, 0.045, 'square', 0.05),
+  glow:   (s, t) => s.seq([784, 988, 1319], t, 0.045, 'square', 0.05),
   crash:  (s, t) => { s.note(160, t, 0.12, 'square', 0.12, null, 60); s.note(90, t, 0.18, 'triangle', 0.18, null, 40); },
   splash: (s, t) => s.note(300, t, 0.22, 'sine', 0.14, null, 70),
   buzzer: (s, t) => s.seq([220, 196, 175, 155], t, 0.09, 'sawtooth', 0.07),
-  bite:   (s, t) => { s.note(120, t, 0.08, 'square', 0.16, null, 50); s.note(500, t + 0.06, 0.05, 'square', 0.08); },
   oneup:  (s, t) => s.seq([392, 494, 587, 784, 988], t, 0.07),
   stage:  (s, t) => s.seq([523, 523, 523, 659, 587, 659, 784, 1047], t, 0.1, 'square', 0.06),
   pause:  (s, t) => s.seq([988, 1319], t, 0.07),
@@ -329,10 +329,9 @@ const G = {
   stage: 1, score: 0, lives: LIVES_START, best: 0, next1up: ONEUP_STEP, recordShown: false,
   frog: { x: START_COL, y: START_ROW, px: START_COL + 0.5 }, hop: null, minRow: START_ROW,
   timeMs: 0, timeMax: 0,
-  houses: [false, false, false, false, false],
-  gatorSlot: -1, gatorOpen: false, gatorT: 0,
-  flySlot: -1, flyActive: false, flyT: 0,
-  roadLanes: [], riverLanes: [], snakes: [],
+  pads: [],
+  glow: null, glowT: 0,
+  roadLanes: [], riverLanes: [], vortexes: [],
   simT: 0, deathT: 0, deathCause: null,
   popups: [], overShown: false, rank: -1,
 };
@@ -347,20 +346,20 @@ function laneUnits(lane, t) {
   while (x < COLS + 2) { res.push(x); x += period; }
   return res;
 }
-function turtlePhase(lane, t) {
-  let local = (t + lane.subPhase) % TURTLE_CYCLE;
-  if (local < 0) local += TURTLE_CYCLE;
-  if (local < SURF_MS) return 'surf';
-  if (local < SURF_MS + WARN_MS) return 'warn';
-  return 'sub';
+function stonePhase(lane, t) {
+  let local = (t + lane.subPhase) % STONE_CYCLE;
+  if (local < 0) local += STONE_CYCLE;
+  if (local < UP_MS) return 'up';
+  if (local < UP_MS + WOBBLE_MS) return 'wobble';
+  return 'under';
 }
-function snakeX(sn, t) {
-  const period = COLS + 2 * sn.width;
-  let x = (sn.phase + sn.dir * sn.speed * t / 1000) % period;
+function vortexX(v, t) {
+  const period = COLS + 2 * v.width;
+  let x = (v.phase + v.dir * v.speed * t / 1000) % period;
   if (x < 0) x += period;
-  return x - sn.width;
+  return x - v.width;
 }
-function roadLaneFor(y) { return G.roadLanes[y - ROAD_ROWS[0]]; }
+function roadLaneFor(y) { return G.roadLanes[ROAD_ROWS.indexOf(y)]; }
 function riverLaneFor(y) { return G.riverLanes[y - RIVER_ROWS[0]]; }
 
 function setupStage(n) {
@@ -370,7 +369,7 @@ function setupStage(n) {
   const stageMul = Math.min(2.0, 1 + (n - 1) * 0.12);
   const spd = diffMul * stageMul;
 
-  const types = shuffle([...VEHICLE_TYPES]).slice(0, 5);
+  const types = shuffle([...VEHICLE_TYPES]).slice(0, ROAD_ROWS.length);
   G.roadLanes = ROAD_ROWS.map((row, i) => {
     const def = VDEF[types[i]];
     const dir = i % 2 === 0 ? 1 : -1;
@@ -378,7 +377,7 @@ function setupStage(n) {
     return { row, type: types[i], dir, speed: def.spd * spd * (0.9 + Math.random() * 0.2), width: def.w, period: def.w + gap, phase: Math.random() * 10 };
   });
 
-  const riverTypes = shuffle(['log', 'log', 'log', 'turtle', 'turtle']);
+  const riverTypes = shuffle(n >= 4 ? ['log', 'log', 'stone', 'stone'] : ['log', 'log', 'log', 'stone']);
   G.riverLanes = RIVER_ROWS.map((row, i) => {
     const t = riverTypes[i];
     const dir = i % 2 === 0 ? -1 : 1;
@@ -390,14 +389,15 @@ function setupStage(n) {
     const cnt = 2 + ((Math.random() * 2) | 0);
     const width = cnt * 0.95;
     const gap = 2.5 + Math.random() * 2;
-    return { row, type: t, dir, speed: (0.7 + Math.random() * 0.5) * Math.min(1.6, spd), width, period: width + gap, phase: Math.random() * 10, subPhase: Math.random() * TURTLE_CYCLE };
+    return { row, type: t, dir, speed: (0.7 + Math.random() * 0.5) * Math.min(1.6, spd), width, period: width + gap, phase: Math.random() * 10, subPhase: Math.random() * STONE_CYCLE };
   });
 
-  G.snakes = n >= 3 ? [{ row: RIVER_ROWS[(Math.random() * RIVER_ROWS.length) | 0], dir: Math.random() < 0.5 ? 1 : -1, speed: 1.5 + Math.random() * 0.6, phase: Math.random() * 10, width: 1.3 }] : [];
-  G.gatorSlot = n >= 2 ? (Math.random() * 5) | 0 : -1;
-  G.gatorOpen = false; G.gatorT = 0;
-  G.houses = [false, false, false, false, false];
-  G.flySlot = -1; G.flyActive = false; G.flyT = 6000 + Math.random() * 4000;
+  G.vortexes = n >= 3 ? [{ row: RIVER_ROWS[(Math.random() * RIVER_ROWS.length) | 0], dir: Math.random() < 0.5 ? 1 : -1, speed: (1.1 + Math.random() * 0.4) * Math.min(1.5, spd), phase: Math.random() * 10, width: 1 }] : [];
+  G.pads = Array.from({ length: PAD_N }, (_, i) => {
+    const lo = i * PAD_ZONE, hi = lo + PAD_ZONE - PAD_W;
+    return { lo, hi, x: lo + Math.random() * (hi - lo), dir: Math.random() < 0.5 ? 1 : -1, filled: false };
+  });
+  G.glow = null; G.glowT = 5000 + Math.random() * 3000;
   G.timeMax = DIFF[G.diff].time;
   respawnFrog();
 }
@@ -427,24 +427,17 @@ function finalizeHop() {
   G.frog.x = toX; G.frog.y = toY; G.frog.px = toX + 0.5;
   G.hop = null;
   if (toY < G.minRow) { addScore(FORWARD_PTS); G.minRow = toY; }
-  if (toY === HOME_ROW) resolveHome(toX);
+  if (toY === HOME_ROW) resolveHome(G.frog.px);
 }
-function resolveHome(col) {
-  const slotIdx = SLOT_COLS.indexOf(col);
-  if (slotIdx === -1) { killFrog('wall'); return; }
-  if (G.houses[slotIdx]) { killFrog('wall'); return; }
-  if (G.gatorSlot === slotIdx && G.gatorOpen) { killFrog('gator'); return; }
-  G.houses[slotIdx] = true;
-  let bonus = HOME_BASE + Math.floor(G.timeMs / 1000) * TIME_BONUS_PER_SEC;
-  if (G.flyActive && G.flySlot === slotIdx) {
-    bonus += FLY_BONUS; G.flySlot = -1; G.flyActive = false;
-    popup('FLY BONUS', '#ff7ad9'); Sound.sfx('fly');
-  } else {
-    Sound.sfx('home');
-  }
-  addScore(bonus);
+function resolveHome(cx) {
+  const idx = G.pads.findIndex(p => cx >= p.x && cx <= p.x + PAD_W);
+  if (idx === -1) { killFrog('water'); return; }
+  if (G.pads[idx].filled) { killFrog('wall'); return; }
+  G.pads = G.pads.map((p, i) => (i === idx ? { ...p, filled: true } : p));
+  addScore(PAD_PTS + Math.floor(G.timeMs / 1000) * TIME_BONUS_PER_SEC);
+  Sound.sfx('home');
   popup('HOME!', '#4acb5a');
-  if (G.houses.every(Boolean)) { stageClear(); return; }
+  if (G.pads.every(p => p.filled)) { stageClear(); return; }
   respawnFrog();
 }
 function hitsVehicle(px, x, w) { return px + FROG_HALF > x + VEH_MARGIN && px - FROG_HALF < x + w - VEH_MARGIN; }
@@ -464,14 +457,17 @@ function resolveGrounded() {
       if (ridesUnit(G.frog.px, x, lane.width)) { riding = x; break; }
     }
     let safe = false;
-    if (riding !== null) safe = lane.type === 'turtle' ? turtlePhase(lane, G.simT) !== 'sub' : true;
+    if (riding !== null) safe = lane.type === 'stone' ? stonePhase(lane, G.simT) !== 'under' : true;
     if (!safe) { killFrog('water'); return; }
     G.frog.px += lane.dir * lane.speed * (16 / 1000); // 한 프레임분 이동(고정 dt로 근사)
     if (G.frog.px < -0.3 || G.frog.px > COLS + 0.3) { killFrog('water'); return; }
-    for (const sn of G.snakes) {
-      if (sn.row !== y) continue;
-      const sx = snakeX(sn, G.simT) + sn.width / 2;
-      if (Math.abs(G.frog.px - sx) < sn.width / 2 + FROG_HALF - 0.1) { killFrog('snake'); return; }
+    for (const v of G.vortexes) {
+      if (v.row !== y) continue;
+      if (Math.abs(G.frog.px - (vortexX(v, G.simT) + v.width / 2)) < VORTEX_HIT) { killFrog('vortex'); return; }
+    }
+    if (G.glow && G.glow.row === y && Math.abs(G.frog.px - glowX(G.glow)) < GLOW_HIT) {
+      G.glow = null; G.glowT = 6000 + Math.random() * 5000;
+      addScore(GLOW_BONUS); popup('+' + GLOW_BONUS, '#ffe96a'); Sound.sfx('glow');
     }
   }
 }
@@ -495,24 +491,34 @@ function addScore(n) {
 }
 function popup(text, color) { G.popups.push({ text, color, t: 0 }); }
 
-function tickGator(dt) {
-  if (G.stage < 2) { G.gatorSlot = -1; return; }
-  G.gatorT += dt;
-  const dur = G.gatorOpen ? GATOR_OPEN_MS : GATOR_CLOSED_MS;
-  if (G.gatorT >= dur) { G.gatorT = 0; G.gatorOpen = !G.gatorOpen; }
+function tickPads(dt) {
+  G.pads = G.pads.map(p => {
+    const x = p.x + p.dir * PAD_SPEED * dt / 1000;
+    if (x < p.lo) return { ...p, x: p.lo, dir: 1 };
+    if (x > p.hi) return { ...p, x: p.hi, dir: -1 };
+    return { ...p, x };
+  });
 }
-function tickFly(dt) {
-  if (G.flyActive) {
-    G.flyT -= dt;
-    if (G.flyT <= 0) { G.flyActive = false; G.flySlot = -1; G.flyT = 8000 + Math.random() * 6000; }
+// 반딧불은 통나무의 n번째 조각(절대 번호)에 붙어 함께 떠내려간다
+function glowX(g) {
+  const lane = riverLaneFor(g.row);
+  return g.n * lane.period + lane.dir * lane.speed * G.simT / 1000 + lane.phase + g.off;
+}
+function tickGlow(dt) {
+  if (G.glow) {
+    const gx = glowX(G.glow), life = G.glow.life - dt;
+    if (life <= 0 || gx < -0.5 || gx > COLS + 0.5) { G.glow = null; G.glowT = 6000 + Math.random() * 5000; }
+    else G.glow = { ...G.glow, life };
     return;
   }
-  G.flyT -= dt;
-  if (G.flyT <= 0) {
-    const empties = [0, 1, 2, 3, 4].filter(i => !G.houses[i] && i !== G.gatorSlot);
-    if (empties.length) { G.flySlot = empties[(Math.random() * empties.length) | 0]; G.flyActive = true; G.flyT = 5000; }
-    else G.flyT = 3000;
-  }
+  G.glowT -= dt;
+  if (G.glowT > 0) return;
+  const logs = G.riverLanes.filter(l => l.type === 'log');
+  const lane = logs[(Math.random() * logs.length) | 0];
+  const xs = lane ? laneUnits(lane, G.simT).filter(x => x >= 0.5 && x + lane.width <= COLS - 0.5) : [];
+  if (!xs.length) { G.glowT = 1500; return; }
+  const x = xs[(Math.random() * xs.length) | 0], A = lane.dir * lane.speed * G.simT / 1000 + lane.phase;
+  G.glow = { row: lane.row, n: Math.round((x - A) / lane.period), off: lane.width / 2, life: GLOW_LIFE_MS };
 }
 let lastTickSec = -1;
 function tickTime(dt) {
@@ -538,14 +544,14 @@ function startGame() {
 function stageClear() {
   G.state = 'stageclear';
   Sound.bgmStop(); Sound.sfx('stage');
-  const bonus = STAGE_CLEAR_BASE * G.stage;
+  const bonus = STAGE_CLEAR_BONUS;
   addScore(bonus);
   $('#stageTitle').textContent = `STAGE ${G.stage} CLEAR!`;
   $('#stageBonus').textContent = `클리어 보너스 +${bonus}`;
   const next = G.stage + 1;
   let warn = '차와 통나무가 더 빨라집니다.';
-  if (next === 2) warn += ' 이제부터 집 칸에 악어가 나타나요!';
-  if (next === 3) warn += ' 통나무 위에 뱀도 등장합니다!';
+  if (next === 3) warn += ' 이제부터 강에 소용돌이가 떠다녀요!';
+  if (next === 4) warn += ' 가라앉는 돌이 늘어납니다!';
   $('#stageNext').textContent = `다음은 스테이지 ${next}. ${warn}`;
   showScreen('scrStage');
 }
@@ -768,8 +774,10 @@ function drawMiniFrog(cx, cy, r) {
 }
 
 function rowBG(y) {
-  if (y === 0 || y === MID_ROW || y === START_ROW) return '#255a2e';
-  if (y >= 1 && y <= 5) return '#1c4c78';
+  if (y === MID_ROW || y === START_ROW) return '#255a2e';
+  if (y === CROSS_ROW) return '#3a3d4c';
+  if (y === HOME_ROW) return '#17426a';
+  if (RIVER_ROWS.includes(y)) return '#1c4c78';
   return '#2b2e3a';
 }
 function drawRows() {
@@ -780,9 +788,12 @@ function drawRows() {
     const py = BY + row * C + C / 2 - 1, off = ((G.simT / 30) % (C * 0.8)) | 0;
     for (let x = -off; x < Wp; x += C * 0.8) ctx.fillRect(x, py, C * 0.4, 2);
   }
-  // 강물 결(장식) - 잔물결
+  // 횡단보도 쉼터: 흰 줄무늬
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  for (let x = C * 0.2; x < Wp; x += C * 0.9) ctx.fillRect(x, BY + CROSS_ROW * C + C * 0.12, C * 0.45, C * 0.76);
+  // 물결(장식) - 연못과 강의 잔물결
   ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = Math.max(1, C * 0.03);
-  for (const row of RIVER_ROWS) {
+  for (const row of [HOME_ROW, ...RIVER_ROWS]) {
     const py = BY + row * C + C * 0.75;
     ctx.beginPath();
     for (let x = 0; x <= Wp; x += 6) ctx.lineTo(x, py + Math.sin((x + G.simT / 18 + row * 40) / 14) * C * 0.05);
@@ -798,25 +809,37 @@ function headlightPx(cx, cy, r) {
   ctx.fillStyle = '#fff6c8'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
 }
 // 차종별 실루엣(모두 독자 디자인): w=차선 폭(px), py=차선 세로 중심(px)
-function vehCar(w, py, def) { // 승용차: 낮은 보닛 + 높은 앞유리 캐빈
+function vehTaxi(w, py, def) { // 택시: 승용 실루엣 + 지붕 표시등 + 줄무늬
   const h = C * 0.6, top = py - h / 2;
   shadedRect(0, top + h * 0.18, w, h * 0.82, def.color);
   shadedRect(w * 0.42, top, w * 0.58, h * 0.62, mix(def.color, -0.1));
   ctx.fillStyle = '#bfe6ff'; ctx.fillRect(w * 0.5, top + h * 0.08, w * 0.36, h * 0.34);
+  ctx.fillStyle = '#fff'; ctx.fillRect(w * 0.58, top - h * 0.12, w * 0.2, h * 0.12);
+  ctx.fillStyle = '#161616';
+  for (let i = 0; i < 5; i++) ctx.fillRect(w * (0.06 + i * 0.1), top + h * 0.6, w * 0.05, h * 0.1);
   headlightPx(w * 0.03, py, C * 0.06);
   wheelPx(w * 0.22, py + h * 0.42, C * 0.12); wheelPx(w * 0.78, py + h * 0.42, C * 0.12);
 }
-function vehRacecar(w, py, def) { // 경주차: 낮고 긴 차체 + 뒷날개
-  const h = C * 0.42, top = py - h / 2;
-  shadedRect(0, top, w, h, def.color);
-  ctx.fillStyle = '#bfe6ff'; ctx.fillRect(w * 0.55, top + h * 0.1, w * 0.2, h * 0.5);
-  ctx.fillStyle = mix(def.color, -0.35);
-  ctx.fillRect(w * 0.88, top - C * 0.1, C * 0.05, h + C * 0.2);
-  ctx.fillRect(w * 0.8, top - C * 0.1, w * 0.14, C * 0.06);
-  ctx.fillStyle = def.color;
-  ctx.beginPath(); ctx.moveTo(w, py); ctx.lineTo(w - C * 0.1, py - h * 0.4); ctx.lineTo(w - C * 0.1, py + h * 0.4); ctx.closePath(); ctx.fill();
-  headlightPx(w * 0.02, py, C * 0.05);
-  wheelPx(w * 0.18, py + h * 0.48, C * 0.11); wheelPx(w * 0.82, py + h * 0.48, C * 0.11);
+function vehMoto(w, py, def) { // 오토바이: 바퀴 둘 + 몸통 + 헬멧 쓴 운전자
+  const h = C * 0.5;
+  wheelPx(w * 0.2, py + h * 0.3, C * 0.13); wheelPx(w * 0.8, py + h * 0.3, C * 0.13);
+  shadedRect(w * 0.25, py - h * 0.05, w * 0.5, h * 0.3, def.color);
+  ctx.fillStyle = '#2a2d44'; ctx.fillRect(w * 0.36, py - h * 0.42, w * 0.22, h * 0.4);
+  ctx.fillStyle = '#f0f0f0'; ctx.beginPath(); ctx.arc(w * 0.5, py - h * 0.52, C * 0.09, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#555'; ctx.fillRect(w * 0.78, py - h * 0.3, C * 0.05, h * 0.32);
+  headlightPx(w * 0.97, py - h * 0.02, C * 0.05);
+}
+function vehBike(w, py, def) { // 자전거: 가는 바퀴 둘 + 프레임 + 운전자
+  const cy = py + C * 0.12, r = C * 0.15;
+  ctx.strokeStyle = '#161616'; ctx.lineWidth = Math.max(1.5, C * 0.05);
+  [w * 0.22, w * 0.78].forEach(cx => { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); });
+  ctx.strokeStyle = def.color; ctx.lineWidth = Math.max(1.5, C * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(w * 0.22, cy); ctx.lineTo(w * 0.45, py - C * 0.02); ctx.lineTo(w * 0.78, cy);
+  ctx.moveTo(w * 0.45, py - C * 0.02); ctx.lineTo(w * 0.7, py - C * 0.06); ctx.lineTo(w * 0.78, cy);
+  ctx.stroke();
+  ctx.fillStyle = '#3b4a7a'; ctx.fillRect(w * 0.38, py - C * 0.3, C * 0.12, C * 0.26);
+  ctx.fillStyle = '#f0c8a0'; ctx.beginPath(); ctx.arc(w * 0.46, py - C * 0.38, C * 0.07, 0, Math.PI * 2); ctx.fill();
 }
 function vehTruck(w, py, def) { // 트럭: 운전석과 짐칸이 분리
   const h = C * 0.78, top = py - h / 2;
@@ -838,16 +861,6 @@ function vehBus(w, py, def) { // 버스: 긴 차체 + 창문 여러 개
   headlightPx(w * 0.99, py + h * 0.32, C * 0.05);
   wheelPx(w * 0.18, py + h * 0.5, C * 0.12); wheelPx(w * 0.5, py + h * 0.5, C * 0.12); wheelPx(w * 0.84, py + h * 0.5, C * 0.12);
 }
-function vehBulldozer(w, py, def) { // 불도저: 앞 삽날 + 무한궤도
-  const h = C * 0.66, top = py - h / 2;
-  shadedRect(w * 0.1, top, w * 0.72, h, def.color);
-  shadedRect(w * 0.42, top - h * 0.22, w * 0.3, h * 0.4, mix(def.color, -0.12));
-  ctx.fillStyle = '#666'; ctx.fillRect(w * 0.82, top - C * 0.08, C * 0.14, h + C * 0.16);
-  ctx.fillStyle = '#3a3a3a'; ctx.fillRect(w * 0.78, top - C * 0.1, C * 0.05, h + C * 0.2);
-  ctx.fillStyle = '#181818'; ctx.fillRect(0, py + h * 0.32, w * 0.86, h * 0.3);
-  ctx.fillStyle = '#4a4a4a';
-  for (let i = 0; i < 6; i++) ctx.fillRect(w * 0.86 * i / 6 + 2, py + h * 0.36, w * 0.86 / 6 - 4, h * 0.22);
-}
 function vehTiller(w, py, def) { // 경운기: 앞 엔진 + 큰 바퀴 + 뒤 짐칸
   const h = C * 0.5, top = py - h / 2;
   ctx.fillStyle = mix(def.color, -0.25); ctx.fillRect(0, top + h * 0.1, w * 0.22, h * 0.7);
@@ -859,7 +872,7 @@ function vehTiller(w, py, def) { // 경운기: 앞 엔진 + 큰 바퀴 + 뒤 짐
   headlightPx(w * 0.02, py - h * 0.15, C * 0.05);
   wheelPx(w * 0.15, py + h * 0.42, C * 0.16); wheelPx(w * 0.78, py + h * 0.42, C * 0.13); wheelPx(w * 0.98, py + h * 0.42, C * 0.13);
 }
-const VEH_DRAW = { car: vehCar, racecar: vehRacecar, truck: vehTruck, bus: vehBus, bulldozer: vehBulldozer, tiller: vehTiller };
+const VEH_DRAW = { taxi: vehTaxi, bus: vehBus, moto: vehMoto, tiller: vehTiller, truck: vehTruck, bike: vehBike };
 function drawVehicle(lane, x) {
   const def = VDEF[lane.type];
   const w = lane.width * C, py = BY + lane.row * C + C * 0.5;
@@ -867,7 +880,7 @@ function drawVehicle(lane, x) {
   ctx.translate(x * C + w / 2, 0);
   if (lane.dir < 0) ctx.scale(-1, 1);
   ctx.translate(-w / 2, 0);
-  (VEH_DRAW[lane.type] || vehCar)(w, py, def);
+  (VEH_DRAW[lane.type] || vehTaxi)(w, py, def);
   ctx.restore();
 }
 function drawLog(x, w, row) {
@@ -885,111 +898,76 @@ function drawLog(x, w, row) {
     for (let r = 1; r <= 3; r++) { ctx.beginPath(); ctx.ellipse(cx, cy, rC * 0.62 * r / 3.4, rC * r / 3.4, 0, 0, Math.PI * 2); ctx.stroke(); }
   });
 }
-function drawTurtles(lane, x) {
-  const cnt = Math.round(lane.width / 0.95);
-  const ph = turtlePhase(lane, G.simT);
-  const dirSign = lane.dir < 0 ? -1 : 1;
+function drawStones(lane, x) {
+  const cnt = Math.round(lane.width / 0.95), ph = stonePhase(lane, G.simT);
   for (let i = 0; i < cnt; i++) {
     const cxp = x * C + (0.5 + i * 0.95) * C, cyp = BY + lane.row * C + C * 0.5;
-    if (ph === 'sub') { // 완전히 잠김: 물결만 보임
+    if (ph === 'under') { // 완전히 잠김: 물결만 보임
       ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(cxp, cyp, C * 0.32, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.arc(cxp, cyp, C * 0.2, 0, Math.PI * 2); ctx.stroke();
       continue;
     }
-    const warn = ph === 'warn'; // 반쯤 잠김: 색이 어두워지고 물결 표시
-    const blink = warn && ((G.simT / 150) | 0) % 2 === 0;
-    const base = warn ? '#274d29' : '#3c7a3f';
-    const shellCol = blink ? mix(base, 0.15) : base;
-    const rx = C * 0.36, ry = C * 0.29;
-    ctx.fillStyle = mix(shellCol, -0.25); // 발 네 개(등껍질 아래로 살짝)
-    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([fx, fy]) => {
-      ctx.beginPath(); ctx.ellipse(cxp + fx * rx * 0.8, cyp + fy * ry * 0.72, C * 0.09, C * 0.07, fx * 0.4, 0, Math.PI * 2); ctx.fill();
-    });
-    const hx = cxp + dirSign * rx * 1.02; // 머리(진행 방향)
-    ctx.fillStyle = mix(shellCol, -0.15);
-    ctx.beginPath(); ctx.arc(hx, cyp, C * 0.11, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#0e2410';
-    ctx.beginPath(); ctx.arc(hx + dirSign * C * 0.03, cyp - C * 0.02, C * 0.03, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = shellCol; // 등껍질 + 무늬
-    ctx.beginPath(); ctx.ellipse(cxp, cyp, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = mix(shellCol, -0.35); ctx.lineWidth = Math.max(1, C * 0.045); ctx.stroke();
-    ctx.strokeStyle = mix(shellCol, 0.25); ctx.lineWidth = Math.max(1, C * 0.03);
-    ctx.beginPath(); ctx.ellipse(cxp, cyp, rx * 0.6, ry * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cxp - rx * 0.6, cyp); ctx.lineTo(cxp + rx * 0.6, cyp);
-    ctx.moveTo(cxp, cyp - ry * 0.55); ctx.lineTo(cxp, cyp + ry * 0.55); ctx.stroke();
-    if (warn) {
+    const wob = ph === 'wobble'; // 흔들리며 반쯤 잠김: 색이 푸르게 변하고 물결 표시
+    const blink = wob && ((G.simT / 150) | 0) % 2 === 0;
+    const jx = wob ? Math.sin(G.simT / 35 + i * 2) * C * 0.04 : 0, dip = wob ? C * 0.05 : 0;
+    const base = wob ? (blink ? '#6f84a6' : '#5d6f8a') : '#8c8f99';
+    const rx = C * 0.4, ry = C * 0.3, sx = cxp + jx, sy = cyp + dip;
+    ctx.fillStyle = mix(base, -0.45);
+    ctx.beginPath(); ctx.ellipse(sx, sy + C * 0.05, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = base;
+    ctx.beginPath(); ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = mix(base, -0.35); ctx.lineWidth = Math.max(1, C * 0.04); ctx.stroke();
+    ctx.fillStyle = mix(base, 0.3);
+    ctx.beginPath(); ctx.ellipse(sx + rx * 0.2, sy - ry * 0.3, rx * 0.4, ry * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4f7d46';
+    ctx.beginPath(); ctx.ellipse(sx - rx * 0.4, sy + ry * 0.1, rx * 0.25, ry * 0.2, 0.4, 0, Math.PI * 2); ctx.fill();
+    if (wob) {
       ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = Math.max(1, C * 0.03);
-      ctx.beginPath();
-      for (let wx = -rx; wx <= rx; wx += C * 0.12) ctx.lineTo(cxp + wx, cyp + ry * 0.1 + Math.sin((wx + G.simT / 60)) * C * 0.04);
-      ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(sx, sy + ry * 0.7, rx * 1.15, ry * 0.4, 0, 0, Math.PI * 2); ctx.stroke();
     }
   }
 }
-function drawSnake(sn) {
-  const x = snakeX(sn, G.simT);
-  const px = x * C, py = BY + sn.row * C + C * 0.32, w = sn.width * C, h = C * 0.3;
-  const seg = 5;
-  for (let i = 0; i < seg; i++) {
-    const sx = px + (i / seg) * w + w / (seg * 2), sy = py + h / 2 + Math.sin(G.simT / 120 + i) * C * 0.05;
-    ctx.fillStyle = i % 2 ? '#2f8f3a' : '#8fd15a';
-    ctx.beginPath(); ctx.arc(sx, sy, h / 2, 0, Math.PI * 2); ctx.fill();
+function drawVortex(v) {
+  const cx = (vortexX(v, G.simT) + v.width / 2) * C, cy = BY + v.row * C + C * 0.5, r = v.width * C * 0.5;
+  ctx.fillStyle = '#0d2a4a';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(210,235,255,.8)'; ctx.lineWidth = Math.max(1.5, C * 0.05); ctx.lineCap = 'round';
+  for (let k = 0; k < 3; k++) {
+    const a0 = G.simT / 160 + k * 2.1, rr = r * (0.82 - k * 0.24);
+    ctx.beginPath(); ctx.arc(cx, cy, rr, a0, a0 + Math.PI * 1.1); ctx.stroke();
   }
-  const hx = sn.dir > 0 ? px + w : px;
-  ctx.fillStyle = '#8fd15a';
-  ctx.beginPath(); ctx.arc(hx, py + h / 2, h * 0.65, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#111';
-  ctx.beginPath(); ctx.arc(hx + (sn.dir > 0 ? h * 0.2 : -h * 0.2), py + h / 2 - h * 0.15, h * 0.1, 0, Math.PI * 2); ctx.fill();
+  ctx.lineCap = 'butt';
 }
-function drawHouse(px, py, filled) {
-  ctx.fillStyle = filled ? '#c9a24a' : '#8d93c4';
-  ctx.beginPath(); ctx.moveTo(px + C * 0.15, py + C * 0.5); ctx.lineTo(px + C * 0.5, py + C * 0.12); ctx.lineTo(px + C * 0.85, py + C * 0.5); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = filled ? '#7a5a2a' : '#4a5196';
-  ctx.fillRect(px + C * 0.22, py + C * 0.5, C * 0.56, C * 0.4);
-  ctx.fillStyle = '#1c1e30';
-  ctx.fillRect(px + C * 0.44, py + C * 0.62, C * 0.12, C * 0.28);
-  if (filled) { ctx.fillStyle = '#4acb5a'; ctx.beginPath(); ctx.arc(px + C * 0.5, py + C * 0.42, C * 0.07, 0, Math.PI * 2); ctx.fill(); }
-}
-function drawGator(px, py, open) {
-  ctx.fillStyle = '#3a7a3f';
-  ctx.beginPath(); ctx.ellipse(px + C * 0.5, py + C * 0.55, C * 0.4, C * 0.28, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#274d29';
-  ctx.beginPath(); ctx.arc(px + C * 0.32, py + C * 0.35, C * 0.08, 0, Math.PI * 2); ctx.arc(px + C * 0.68, py + C * 0.35, C * 0.08, 0, Math.PI * 2); ctx.fill();
-  if (open) {
-    ctx.fillStyle = '#7a1f2a';
-    ctx.fillRect(px + C * 0.2, py + C * 0.5, C * 0.6, C * 0.28);
-    ctx.fillStyle = '#fff';
-    for (let i = 0; i < 4; i++) {
-      const bx = px + C * (0.24 + i * 0.14);
-      ctx.beginPath(); ctx.moveTo(bx, py + C * 0.5); ctx.lineTo(bx + C * 0.05, py + C * 0.5); ctx.lineTo(bx + C * 0.025, py + C * 0.62); ctx.closePath(); ctx.fill();
-    }
+function drawPad(p) {
+  const cx = (p.x + PAD_W / 2) * C, cy = BY + C * 0.52, rx = PAD_W * C * 0.48, ry = C * 0.38;
+  ctx.fillStyle = 'rgba(0,0,0,.25)';
+  ctx.beginPath(); ctx.ellipse(cx, cy + C * 0.05, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = p.filled ? '#2f7a3a' : '#3f9a4a';
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#17426a'; // 잎 한쪽의 갈라진 틈
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + rx * 1.05, cy - ry * 0.25); ctx.lineTo(cx + rx * 1.05, cy + ry * 0.2); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = Math.max(1, C * 0.025);
+  ctx.beginPath();
+  for (let a = 0; a < 5; a++) { const t = 0.9 + a * 1.0; ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(t) * rx * 0.85, cy + Math.sin(t) * ry * 0.85); }
+  ctx.stroke();
+  if (p.filled) drawMiniFrog(cx - rx * 0.1, cy, C * 0.5);
+  else { // 아직 빈 연잎: 분홍 꽃이 목표 표시
+    ctx.fillStyle = '#ff8fc4';
+    for (let k = 0; k < 5; k++) { const a = k * 1.2566; ctx.beginPath(); ctx.arc(cx - rx * 0.15 + Math.cos(a) * C * 0.09, cy + Math.sin(a) * C * 0.09, C * 0.07, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#ffe96a'; ctx.beginPath(); ctx.arc(cx - rx * 0.15, cy, C * 0.05, 0, Math.PI * 2); ctx.fill();
   }
 }
-function drawFly(cx, cy) {
-  const flap = Math.sin(G.simT / 60) * C * 0.1;
-  ctx.fillStyle = 'rgba(230,230,255,.6)';
-  ctx.beginPath(); ctx.ellipse(cx - C * 0.1, cy - flap, C * 0.13, C * 0.06, 0.3, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(cx + C * 0.1, cy + flap, C * 0.13, C * 0.06, -0.3, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#111';
-  ctx.beginPath(); ctx.arc(cx, cy, C * 0.08, 0, Math.PI * 2); ctx.fill();
+function drawGlow() {
+  const g = G.glow;
+  if (!g || (g.life < 1500 && ((G.simT / 120) | 0) % 2 === 0)) return;
+  const cx = glowX(g) * C, cy = BY + g.row * C + C * 0.1 + Math.sin(G.simT / 300) * C * 0.04;
+  const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, C * 0.45);
+  halo.addColorStop(0, 'rgba(240,255,120,.85)'); halo.addColorStop(1, 'rgba(240,255,120,0)');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, C * 0.45, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f4ff8a'; ctx.beginPath(); ctx.arc(cx, cy, C * 0.08, 0, Math.PI * 2); ctx.fill();
 }
-function drawHomeRow() {
-  for (let x = 0; x < COLS; x++) {
-    const px = x * C, py = BY;
-    const slotIdx = SLOT_COLS.indexOf(x);
-    if (slotIdx === -1) {
-      ctx.fillStyle = '#1f5a2a'; ctx.fillRect(px, py, C, C);
-      ctx.fillStyle = '#2a7a38';
-      ctx.beginPath(); ctx.arc(px + C * 0.5, py + C * 0.5, C * 0.32, 0, Math.PI * 2); ctx.fill();
-      continue;
-    }
-    ctx.fillStyle = G.houses[slotIdx] ? '#173a1c' : '#2c6a35';
-    ctx.fillRect(px, py, C, C);
-    if (G.gatorSlot === slotIdx && G.stage >= 2 && !G.houses[slotIdx]) drawGator(px, py, G.gatorOpen);
-    else drawHouse(px, py, G.houses[slotIdx]);
-    if (!G.houses[slotIdx] && G.flyActive && G.flySlot === slotIdx) drawFly(px + C * 0.5, py + C * 0.36);
-  }
-}
+function drawPads() { G.pads.forEach(drawPad); }
 const FACE_ANGLE = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 };
 function frogLeg(cx, cy, rx, ry, rot, color) {
   ctx.fillStyle = color;
@@ -1007,7 +985,7 @@ function drawFrog() {
   } else { x = G.frog.px; y = G.frog.y; }
   let px = x * C, py = BY + y * C - jump * C;
   const dying = G.state === 'dying', dt = dying ? Math.min(1, G.deathT / DEATH_MS) : 0;
-  const inWater = dying && (G.deathCause === 'water' || G.deathCause === 'snake');
+  const inWater = dying && (G.deathCause === 'water' || G.deathCause === 'vortex');
   if (inWater) { // 물에 빠짐: 살짝 가라앉으며 물보라 링이 퍼진다
     py += dt * C * 0.22;
     ctx.save();
@@ -1021,7 +999,7 @@ function drawFrog() {
   const s = C * 0.5; // 칸의 70~80%를 채우는 몸집
   ctx.save();
   ctx.translate(px, py);
-  ctx.rotate(FACE_ANGLE[G.frog.face || 'up']);
+  ctx.rotate(FACE_ANGLE[G.frog.face || 'up'] + (G.deathCause === 'vortex' ? dt * Math.PI * 5 : 0));
   let bodyCol = '#4acb5a', legCol = '#2f8f3a', bellyCol = '#cdf2a8';
   if (dying && (G.deathCause === 'car' || G.deathCause === 'wall')) { // 차에 치임: 납작해지고 색이 칙칙해진다
     ctx.scale(1 + dt * 0.75, 1 - dt * 0.82);
@@ -1094,13 +1072,14 @@ function draw() {
   ctx.fillStyle = '#0a0c18'; ctx.fillRect(0, 0, Wp, Hp);
   drawHUD();
   drawRows();
-  drawHomeRow();
+  drawPads();
   for (const lane of G.riverLanes) {
     for (const x of laneUnits(lane, G.simT)) {
-      if (lane.type === 'log') drawLog(x, lane.width, lane.row); else drawTurtles(lane, x);
+      if (lane.type === 'log') drawLog(x, lane.width, lane.row); else drawStones(lane, x);
     }
   }
-  for (const sn of G.snakes) drawSnake(sn);
+  drawGlow();
+  for (const v of G.vortexes) drawVortex(v);
   for (const lane of G.roadLanes) { for (const x of laneUnits(lane, G.simT)) drawVehicle(lane, x); }
   drawFrog();
   drawPopups();
@@ -1113,13 +1092,14 @@ function update(dt) {
   G.popups = G.popups.filter(p => p.t < 1100);
   if (G.state === 'playing') {
     G.simT += dt;
-    tickGator(dt); tickFly(dt); tickTime(dt);
+    tickPads(dt); tickGlow(dt); tickTime(dt);
     if (G.state === 'playing') {
       if (G.hop) { G.hop.t += dt; if (G.hop.t >= HOP_MS) finalizeHop(); }
       else resolveGrounded();
     }
   } else if (G.state === 'dying') {
     G.simT += dt;
+    tickPads(dt);
     G.deathT += dt;
     if (G.deathT >= DEATH_MS) afterDeath();
   }

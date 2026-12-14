@@ -731,7 +731,10 @@ $('#btnMute').addEventListener('click', e => { e.currentTarget.blur(); toggleMut
 $('#btnFlagMode').addEventListener('click', () => setFlagMode(!G.flagMode));
 
 // ================= 그리기 =================
-const NUMCOLOR = [null, '#2f7bd6', '#3fae4f', '#d13a3a', '#8b3fc9', '#d97a1f', '#1f9a92', '#222', '#666'];
+const NUMCOLOR = [null, '#5b6ee1', '#2f9e8f', '#d9534f', '#8e5cc7', '#c77d2e', '#3a8fb7', '#5a4a3a', '#9a8f80'];
+// 잔디밭 탐사 테마: 나무 테두리 / 잔디(안 연 칸) / 흙(연 칸)
+const WOOD = ['#8a6a48', '#a88560', '#6a4f33'], GRASS = ['#6fae5a', '#8cc970', '#4f8a3f'];
+const SOIL = '#e6d3b3', SOIL_EDGE = '#cdb792';
 const FACE_SKIN = '#f0c48a', HAT_COLOR = '#ffd84a', HAT_DARK = '#c99f2e';
 
 function scrollCursorIntoView() {
@@ -778,9 +781,9 @@ function layout() {
   document.documentElement.style.setProperty('--u', C + 'px');
 }
 
-function bevel(x, y, w, h, raised) {
-  ctx.fillStyle = '#c6c6c6'; ctx.fillRect(x, y, w, h);
-  const light = raised ? '#f3f3f3' : '#7a7a7a', dark = raised ? '#7a7a7a' : '#f3f3f3';
+function bevel(x, y, w, h, raised, pal = WOOD) {
+  ctx.fillStyle = pal[0]; ctx.fillRect(x, y, w, h);
+  const light = raised ? pal[1] : pal[2], dark = raised ? pal[2] : pal[1];
   const t = Math.max(1, R(C * 0.09));
   ctx.fillStyle = light; ctx.fillRect(x, y, w, t); ctx.fillRect(x, y, t, h);
   ctx.fillStyle = dark; ctx.fillRect(x, y + h - t, w, t); ctx.fillRect(x + w - t, y, t, h);
@@ -813,20 +816,23 @@ function drawFlag(x, y, s, wrong) {
 function drawCell(cx, cy, c, x, y) {
   const pressed = G.pressedSet.includes(idx(x, y));
   if (c.r) {
-    ctx.fillStyle = c.hit ? '#e8455a' : '#bdbdbd';
+    ctx.fillStyle = c.hit ? '#e8455a' : SOIL;
     ctx.fillRect(cx, cy, C, C);
-    ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 1; ctx.strokeRect(cx + 0.5, cy + 0.5, C - 1, C - 1);
+    ctx.strokeStyle = SOIL_EDGE; ctx.lineWidth = 1; ctx.strokeRect(cx + 0.5, cy + 0.5, C - 1, C - 1);
     if (c.m) drawMine(cx, cy, C, c.hit);
     else if (c.n > 0) {
       ctx.font = `${R(C * 0.62)}px Galmuri11, monospace`;
-      ctx.fillStyle = NUMCOLOR[c.n]; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, C * 0.12); ctx.strokeStyle = 'rgba(50,36,22,.85)'; // 흙 바탕 대비 확보용 외곽선
+      ctx.strokeText(String(c.n), cx + C / 2, cy + C / 2 + 1);
+      ctx.fillStyle = NUMCOLOR[c.n];
       ctx.fillText(String(c.n), cx + C / 2, cy + C / 2 + 1);
     }
   } else if (pressed) {
-    ctx.fillStyle = '#bdbdbd'; ctx.fillRect(cx, cy, C, C);
-    ctx.strokeStyle = '#9a9a9a'; ctx.strokeRect(cx + 0.5, cy + 0.5, C - 1, C - 1);
+    ctx.fillStyle = SOIL; ctx.fillRect(cx, cy, C, C);
+    ctx.strokeStyle = SOIL_EDGE; ctx.strokeRect(cx + 0.5, cy + 0.5, C - 1, C - 1);
   } else {
-    bevel(cx, cy, C, C, true);
+    bevel(cx, cy, C, C, true, GRASS);
     if (c.f === 1) drawFlag(cx, cy, C, G.state === 'over' && c.wrong);
     else if (c.f === 2) {
       ctx.font = `700 ${R(C * 0.6)}px Galmuri11, monospace`;
@@ -870,13 +876,25 @@ function drawFace(x, y, s) {
     }
     ctx.beginPath(); ctx.arc(cx, cy + r * 0.62, r * 0.22, 1.15 * Math.PI, 1.85 * Math.PI); ctx.stroke(); // 찡그린 입(위로 볼록)
   } else if (G.faceState === 'win') {
-    ctx.fillRect(cx - eyeDx - r * 0.22, eyeY - r * 0.14, r * 0.44, r * 0.24);
-    ctx.fillRect(cx + eyeDx - r * 0.22, eyeY - r * 0.14, r * 0.44, r * 0.24);
-    ctx.lineWidth = Math.max(1, s * 0.035); ctx.strokeStyle = '#222'; ctx.beginPath();
-    ctx.arc(cx, cy + r * 0.32, r * 0.4, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+    ctx.lineWidth = Math.max(1, s * 0.035); ctx.strokeStyle = '#222'; ctx.lineCap = 'round';
+    for (const dx of [-eyeDx, eyeDx]) { // 웃는 눈(^ ^)
+      ctx.beginPath(); ctx.arc(cx + dx, eyeY + r * 0.1, r * 0.17, 1.15 * Math.PI, 1.85 * Math.PI); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(cx, cy + r * 0.32, r * 0.4, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+    // 깃발 흔들기
+    const wv = Math.sin(performance.now() / 130), fx = cx + r * 1.08, fTop = cy - r * 0.95, fBot = cy + r * 0.85;
+    ctx.strokeStyle = HAT_DARK; ctx.lineWidth = Math.max(1, s * 0.04);
+    ctx.beginPath(); ctx.moveTo(fx - wv * r * 0.12, fBot); ctx.lineTo(fx + wv * r * 0.12, fTop); ctx.stroke();
+    ctx.fillStyle = '#e8455a';
+    ctx.beginPath(); ctx.moveTo(fx + wv * r * 0.12, fTop); ctx.lineTo(fx + r * 0.5, fTop + r * 0.2 + wv * r * 0.12); ctx.lineTo(fx + wv * r * 0.1, fTop + r * 0.5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = FACE_SKIN; ctx.beginPath(); ctx.arc(fx - wv * r * 0.1, fBot, r * 0.14, 0, 7); ctx.fill(); // 손
   } else if (G.faceState === 'surprised') {
-    for (const dx of [-eyeDx, eyeDx]) { ctx.beginPath(); ctx.arc(cx + dx, eyeY, r * 0.13, 0, 7); ctx.fill(); }
-    ctx.beginPath(); ctx.arc(cx, cy + r * 0.42, r * 0.16, 0, 7); ctx.fillStyle = '#a33'; ctx.fill();
+    for (const dx of [-eyeDx, eyeDx]) { // 눈만 크게 뜸
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx + dx, eyeY, r * 0.21, 0, 7); ctx.fill();
+      ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(cx + dx, eyeY, r * 0.1, 0, 7); ctx.fill();
+    }
+    ctx.lineWidth = Math.max(1, s * 0.03); ctx.strokeStyle = '#222'; ctx.beginPath();
+    ctx.arc(cx, cy + r * 0.22, r * 0.28, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
   } else {
     for (const dx of [-eyeDx, eyeDx]) { ctx.beginPath(); ctx.arc(cx + dx, eyeY, r * 0.1, 0, 7); ctx.fill(); }
     ctx.lineWidth = Math.max(1, s * 0.03); ctx.strokeStyle = '#222'; ctx.beginPath();

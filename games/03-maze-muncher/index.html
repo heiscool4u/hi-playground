@@ -7,7 +7,7 @@
 <meta name="description" content="그 시절 오락실 미로 점 먹기를 브라우저에서. PC 키보드와 모바일 터치 모두 지원합니다.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="미로 먹보 | 추억의 오락실">
-<meta property="og:description" content="네 마리 도깨비를 피해 미로의 점을 모두 먹어치우세요. 큰 알약을 먹으면 잠깐 역전!">
+<meta property="og:description" content="네 마리 도깨비를 피해 미로의 점을 모두 먹어치우세요. 복숭아를 먹으면 잠깐 역전!">
 <meta property="og:url" content="https://heiscool4u.github.io/retro-arcade/games/03-maze-muncher/">
 <meta property="og:image" content="https://heiscool4u.github.io/retro-arcade/games/03-maze-muncher/og.png">
 <meta name="theme-color" content="#0a0c18">
@@ -211,22 +211,32 @@ const MAZES = [
 ];
 // 위 문자열의 " " (빈칸)은 점 없는 통로: 문 앞·플레이어 출발칸
 
-// 방향: 0=위 1=왼쪽 2=아래 3=오른쪽 (갈림길에서 동점일 때 이 순서로 고른다)
+// 방향: 0=위 1=왼쪽 2=아래 3=오른쪽 (갈림길 후보를 나열하는 순서. 동점이면 이전 진행 방향을 유지하고, 그래도 같으면 스테이지별 시드 난수로 고른다)
 const DV = [[-1,0],[0,-1],[1,0],[0,1]];
 const PRIORITY = [0,1,2,3];
 const opp = d => (d + 2) % 4;
 
+// 쫓는 도깨비 4마리(chaser0~3): 0 돌쇠(늦게 따라옴) · 1 먹쇠(가까운 교차로) · 2 꾀쇠(주변 무작위 칸) · 3 잠쇠(순찰하다 가까우면 추적)
+const CHASER_NAMES = ['돌쇠', '먹쇠', '꾀쇠', '잠쇠'];
+const LAG_MS = 800, WANDER_MS = 3000, WANDER_RADIUS = 4, HUNT_NEAR = 6, HUNT_FAR = 10;
+// 잠쇠가 도는 순찰 모서리(미로 가운데 사각 경로). 모서리 사이 길은 실제 통로를 따라 찾는다.
+const PATROL_WAYPOINTS = [
+  [{ r: 13, c: 5 }, { r: 13, c: 13 }, { r: 15, c: 13 }, { r: 15, c: 5 }],
+  [{ r: 7, c: 5 }, { r: 7, c: 13 }, { r: 13, c: 13 }, { r: 13, c: 5 }],
+];
 const SCATTER_TARGETS = [
   { r: -3, c: COLS + 3 },   // 0호: 우상단 밖
   { r: -3, c: -4 },         // 1호: 좌상단 밖
   { r: ROWS + 3, c: COLS + 3 }, // 2호: 우하단 밖
   { r: ROWS + 3, c: -4 },   // 3호: 좌하단 밖
 ];
-const MODE_SCHEDULE = [7000, 20000, 7000, 20000, 5000, 20000, 5000, 9999999];
+// 쉬기/쫓기 시간표(ms). 짝수 칸=쉬기(scatter), 홀수 칸=쫓기(chase), 마지막(끝없는) 칸은 항상 쫓기.
+const MODE_SCHEDULE = [5000, 15000, 5000, 18000, 4000, 22000, 9999999];
 const FRUIT_POS = { r: 13, c: 9 };
 const FRUIT_KINDS = ['붕어빵', '호떡', '가래떡'];
-const FRUIT_SCORES = [100, 200, 500, 700, 1000, 2000, 3000, 5000];
-const EXTRA_LIFE_SCORE = 10000;
+const FRUIT_SCORES = [100, 150, 300, 500, 800, 1200, 2000, 3000];
+const EXTRA_LIFE_SCORE = 8000;
+const CHAIN_SCORES = [150, 300, 500, 1000]; // 겁먹은 도깨비 연속 잡기
 const PLAYER_SPEED = 6.6, GHOST_SPEED = 6.0, GHOST_FRIGHT_SPEED = 3.6, GHOST_EYES_SPEED = 10.5;
 
 // ================= 저장 =================
@@ -344,23 +354,99 @@ const G = {
   speedMul: 1, noEatT: 0, fruitSpawned: 0, fruitAt: [0, 0], fruit: null,
   readyT: 0, dyingT: 0, clearT: 0, popups: [], time: 0,
   player: null, ghosts: [], overShown: false, rank: -1,
+  rng: null, junctions: [], // 스테이지별 시드 난수 · 먹쇠가 노리는 교차로 목록
 };
 
+// 스테이지 번호로 시드를 정하는 난수(같은 스테이지는 같은 수열)
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function findJunctions() {
+  const out = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (isWallPlayer(r, c)) continue;
+    if (candidateDirs(r, c, isWallPlayer).length >= 3) out.push({ r, c });
+  }
+  return out;
+}
+function nearestJunction(p) {
+  let best = null, bestD = Infinity;
+  for (const j of G.junctions) {
+    const d = (j.r - p.r) ** 2 + (j.c - p.c) ** 2;
+    if (d < bestD) { bestD = d; best = j; }
+  }
+  return best || { r: p.r, c: p.c };
+}
+function randomCellNear(p) {
+  const cells = [];
+  for (let r = p.r - WANDER_RADIUS; r <= p.r + WANDER_RADIUS; r++) for (let c = Math.max(0, p.c - WANDER_RADIUS); c <= Math.min(COLS - 1, p.c + WANDER_RADIUS); c++) {
+    if (!isWallPlayer(r, c) && (r - p.r) ** 2 + (c - p.c) ** 2 <= WANDER_RADIUS ** 2) cells.push({ r, c });
+  }
+  return cells.length ? cells[Math.floor(G.rng() * cells.length)] : { r: p.r, c: p.c };
+}
+// 돌쇠는 0.8초마다만 플레이어 위치를 갱신, 꾀쇠는 3초마다 새 무작위 칸을 정한다
+function updateTargets(dt) {
+  const p = G.player;
+  for (const g of G.ghosts) {
+    g.lagT += dt;
+    if (g.lagT >= LAG_MS) { g.lagT -= LAG_MS; g.lagTarget = { r: p.r, c: p.c }; }
+    g.wanderT += dt;
+    if (g.wanderT >= WANDER_MS) { g.wanderT -= WANDER_MS; g.wanderTarget = randomCellNear(p); }
+  }
+}
+function refreshTargets() {
+  const p = G.player;
+  for (const g of G.ghosts) { g.lagT = 0; g.lagTarget = { r: p.r, c: p.c }; g.wanderT = 0; g.wanderTarget = randomCellNear(p); }
+}
+// 목표 칸에서 거꾸로 퍼져 나가며 각 칸까지의 걸음 수를 잰다(blocked 칸은 지나지 않는다)
+function distMapFrom(goal, state, blocked) {
+  const dist = Array.from({ length: ROWS }, () => new Array(COLS).fill(-1));
+  const q = [[goal.r, goal.c]]; dist[goal.r][goal.c] = 0;
+  for (let i = 0; i < q.length; i++) {
+    const [r, c] = q[i];
+    for (const d of PRIORITY) {
+      const [nr, nc] = stepPos(r, c, DV[d][0], DV[d][1]);
+      if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS || isWallGhost(nr, nc, state) || dist[nr][nc] >= 0 || (blocked && nr === blocked.r && nc === blocked.c)) continue;
+      dist[nr][nc] = dist[r][c] + 1; q.push([nr, nc]);
+    }
+  }
+  return dist;
+}
+// 순찰: 지금 노리는 모서리에 닿으면 다음 모서리로 넘기고, 그쪽으로 가는 첫 걸음 칸을 목표로 돌려준다
+function patrolTarget(g) {
+  const wps = PATROL_WAYPOINTS[G.mazeId % PATROL_WAYPOINTS.length];
+  if (g.r === wps[g.wp].r && g.c === wps[g.wp].c) g.wp = (g.wp + 1) % wps.length;
+  const goal = wps[g.wp];
+  let opts = candidateDirs(g.r, g.c, (r, c) => isWallGhost(r, c, 'chase'));
+  if (g.dir != null) { const nr = opts.filter(d => d !== opp(g.dir)); if (nr.length) opts = nr; }
+  const dist = distMapFrom(goal, 'chase', g); // 지금 서 있는 칸은 막아서, 바로 되돌아오는 길을 고르지 않게 한다
+  let best = null, bestD = Infinity;
+  for (const d of opts) {
+    const [nr, nc] = stepPos(g.r, g.c, DV[d][0], DV[d][1]);
+    const dd = dist[nr] && dist[nr][nc] >= 0 ? dist[nr][nc] : Infinity;
+    if (dd < bestD || (dd === bestD && d === g.dir)) { bestD = dd; best = { r: nr, c: nc }; }
+  }
+  return best || goal;
+}
 function computeTarget(g) {
   if (g.state === 'eyes') return HOUSE_EXIT;
   if (g.state === 'scatter') return SCATTER_TARGETS[g.idx];
   const p = G.player;
-  const face = p.dir != null ? p.dir : (p.lastDir != null ? p.lastDir : 1);
-  const pv = DV[face];
-  if (g.idx === 0) return { r: p.r, c: p.c };
-  if (g.idx === 1) return { r: p.r + pv[0] * 4, c: p.c + pv[1] * 4 };
-  if (g.idx === 2) {
-    const blinky = G.ghosts[0];
-    const ahead = { r: p.r + pv[0] * 2, c: p.c + pv[1] * 2 };
-    return { r: blinky.r + 2 * (ahead.r - blinky.r), c: blinky.c + 2 * (ahead.c - blinky.c) };
-  }
-  const dr = g.r - p.r, dc = g.c - p.c;
-  return (dr * dr + dc * dc) > 64 ? { r: p.r, c: p.c } : SCATTER_TARGETS[3];
+  if (g.idx === 0) return g.lagTarget;           // 돌쇠: 조금 전 위치를 쫓는다
+  if (g.idx === 1) return nearestJunction(p);    // 먹쇠: 플레이어에게 가장 가까운 교차로
+  if (g.idx === 2) return g.wanderTarget;        // 꾀쇠: 플레이어 주변 무작위 칸
+  // 잠쇠: 6칸 안이면 추적, 10칸 밖이면 순찰로 복귀(6~10칸 사이는 하던 대로)
+  const d2 = (g.r - p.r) ** 2 + (g.c - p.c) ** 2;
+  if (!g.hunting && d2 <= HUNT_NEAR ** 2) g.hunting = true;
+  else if (g.hunting && d2 > HUNT_FAR ** 2) g.hunting = false;
+  return g.hunting ? { r: p.r, c: p.c } : patrolTarget(g);
 }
 
 function decidePlayer(a) {
@@ -370,20 +456,23 @@ function decidePlayer(a) {
   const fwd = a.dir == null ? all : all.filter(d => d !== opp(a.dir));
   return fwd.length === 1 ? fwd[0] : null;
 }
-function pickNearest(opts, r, c, target) {
-  let best = null, bestD = Infinity;
+function pickNearest(opts, r, c, target, prevDir) {
+  let tied = [], bestD = Infinity;
   for (const d of opts) {
     const [nr, nc] = stepPos(r, c, DV[d][0], DV[d][1]);
     const dist = (nr - target.r) ** 2 + (nc - target.c) ** 2;
-    if (dist < bestD) { bestD = dist; best = d; }
+    if (dist < bestD) { bestD = dist; tied = [d]; } else if (dist === bestD) tied.push(d);
   }
-  return best;
+  if (tied.length <= 1) return tied.length ? tied[0] : null;
+  if (prevDir != null && tied.includes(prevDir)) return prevDir; // 동점이면 가던 방향 유지
+  return tied[Math.floor(G.rng() * tied.length)];                // 그래도 같으면 시드 난수
 }
-function decideGhost(a) {
+function decideToward(a, target) {
   let opts = candidateDirs(a.r, a.c, (r, c) => isWallGhost(r, c, a.state));
   if (a.dir != null) { const nr = opts.filter(d => d !== opp(a.dir)); if (nr.length) opts = nr; }
-  return pickNearest(opts, a.r, a.c, computeTarget(a));
+  return pickNearest(opts, a.r, a.c, target, a.dir);
 }
+function decideGhost(a) { return decideToward(a, computeTarget(a)); }
 function decideFright(a) {
   let opts = candidateDirs(a.r, a.c, (r, c) => isWallGhost(r, c, 'frightened'));
   if (a.dir != null) { const nr = opts.filter(d => d !== opp(a.dir)); if (nr.length) opts = nr; }
@@ -391,7 +480,7 @@ function decideFright(a) {
 }
 function decideEyes(a) {
   const opts = candidateDirs(a.r, a.c, (r, c) => isWallGhost(r, c, 'eyes'));
-  return pickNearest(opts, a.r, a.c, HOUSE_EXIT);
+  return pickNearest(opts, a.r, a.c, HOUSE_EXIT, a.dir);
 }
 function decideLeave(a) {
   if (a.c !== HOUSE_EXIT.c) return a.c < HOUSE_EXIT.c ? 3 : 1;
@@ -502,6 +591,8 @@ function setupLevel(n) {
   const variant = MAZES[(n - 1) % MAZES.length];
   G.grid = cloneMaze(variant);
   G.mazeId = (n - 1) % MAZES.length;
+  G.rng = makeRng(n * 7919 + 4217);
+  G.junctions = findJunctions();
   G.dotsTotal = countDots(G.grid); G.dotsRemaining = G.dotsTotal; G.dotsEatenLife = 0;
   G.fruitSpawned = 0; G.fruit = null;
   G.fruitAt = [Math.round(G.dotsTotal * 0.35), Math.round(G.dotsTotal * 0.7)];
@@ -517,9 +608,10 @@ function setupLevel(n) {
 function resetPositions() {
   G.player = { r: PLAYER_START.r, c: PLAYER_START.c, t: 0, dir: null, wantDir: 1, lastDir: 1, slowT: 0 };
   G.ghosts = [0, 1, 2, 3].map(idx => {
-    if (idx === 0) return { idx, r: HOUSE_EXIT.r, c: HOUSE_EXIT.c, t: 0, dir: 1, state: 'scatter' };
+    const aim = { lagT: 0, lagTarget: { r: PLAYER_START.r, c: PLAYER_START.c }, wanderT: 0, wanderTarget: randomCellNear(PLAYER_START), hunting: false, wp: 0 };
+    if (idx === 0) return { idx, r: HOUSE_EXIT.r, c: HOUSE_EXIT.c, t: 0, dir: 1, state: 'scatter', ...aim };
     const slot = HOUSE_SLOTS[idx - 1];
-    return { idx, r: slot.r, c: slot.c, t: 0, dir: 0, state: 'idle', bouncePhase: idx * 1.4, homeCol: slot.c };
+    return { idx, r: slot.r, c: slot.c, t: 0, dir: 0, state: 'idle', bouncePhase: idx * 1.4, homeCol: slot.c, ...aim };
   });
 }
 function startGame() {
@@ -561,15 +653,17 @@ function updateMode(dt) {
   G.modeT += dt;
   if (G.modeT >= MODE_SCHEDULE[G.modeIndex]) {
     G.modeT = 0; G.modeIndex = Math.min(G.modeIndex + 1, MODE_SCHEDULE.length - 1);
-    const nm = G.modeIndex % 2 === 0 ? 'scatter' : 'chase';
+    const nm = G.modeIndex === MODE_SCHEDULE.length - 1 || G.modeIndex % 2 !== 0 ? 'chase' : 'scatter';
     if (nm !== G.mode) {
       G.mode = nm;
-      G.ghosts.forEach(g => { if (g.state === 'scatter' || g.state === 'chase') { reverseActor(g); g.state = nm; } });
+      // 방향은 그대로 두고, 다음 교차로에서 새 목표로 다시 고른다
+      G.ghosts.forEach(g => { if (g.state === 'scatter' || g.state === 'chase') g.state = nm; });
     }
   }
 }
 function stepPlaying(dt) {
   updateMode(dt);
+  updateTargets(dt);
   if (G.frightT > 0) {
     G.frightT -= dt;
     if (G.frightT <= 0) { G.frightT = 0; G.ghosts.forEach(g => { if (g.state === 'frightened') g.state = g.prevMode || G.mode; }); }
@@ -582,7 +676,7 @@ function stepPlaying(dt) {
     if ((g.state === 'scatter' || g.state === 'chase') && overlaps(G.player, g)) { loseLife(); return; }
     if (g.state === 'frightened' && overlaps(G.player, g)) {
       G.chain = Math.min(G.chain + 1, 4);
-      const pts = [200, 400, 800, 1600][G.chain - 1];
+      const pts = CHAIN_SCORES[G.chain - 1];
       addScore(pts); popup(String(pts), g.r, g.c, '#9be8ff'); Sound.sfx('eatghost');
       g.state = 'eyes';
     }
@@ -768,7 +862,7 @@ function drawDots() {
       ctx.fillStyle = '#d9b356'; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, 7); ctx.fill();
       ctx.strokeStyle = '#8a6a26'; ctx.lineWidth = Math.max(0.6, T * 0.02); ctx.stroke();
       ctx.fillStyle = th.bg; ctx.fillRect(cx - rr * 0.3, cy - rr * 0.3, rr * 0.6, rr * 0.6);
-    } else { // 복숭아(도깨비가 무서워하는 과일) — 큰 알약
+    } else { // 복숭아(도깨비가 무서워하는 과일)
       const pulse = 0.85 + 0.15 * Math.sin(G.time / 160), rr = T * 0.26 * pulse;
       ctx.fillStyle = '#e8798a';
       ctx.beginPath(); ctx.arc(cx - rr * 0.4, cy, rr * 0.62, 0, 7); ctx.arc(cx + rr * 0.4, cy, rr * 0.62, 0, 7); ctx.fill();
@@ -801,7 +895,7 @@ function actorPx(a) {
   return { x: (a.c + DV[dir][1] * a.t) * T + T / 2, y: (a.r + HUD_TOP + DV[dir][0] * a.t) * T + T / 2 };
 }
 function drawPlayer() {
-  // 호빵 캐릭터: 원작의 '노란 입 벌린 원'과 겹치지 않도록 쐐기 모양으로 도려내지 않고,
+  // 호빵 캐릭터: 쐐기 모양으로 도려내지 않고,
   // 둥근 찐빵 몸통 + 정수리 십자 칼집 + 발그레한 볼 + 여닫는 작은 입으로 그린다.
   const p = G.player, { x, y } = actorPx(p), s = T * 0.42;
   const face = p.dir == null ? p.lastDir : p.dir;
@@ -824,7 +918,7 @@ function drawPlayer() {
   ctx.restore();
 }
 // 도깨비 4마리: 뿔 모양(외뿔/쌍뿔/휜뿔/긴쌍뿔)과 방망이(민방망이/가시방망이)로 구분한다.
-// 원작 유령 색(빨강·분홍·하늘·주황) 대신 주홍·쪽빛·연두·황토로 새로 정했다.
+// 색은 주홍·쪽빛·연두·황토로 정했다.
 const GOBLIN_COLORS = ['#c0442a', '#2c4c7c', '#8ab53c', '#c08a3e'];
 function drawPupils(x, y, s, dir) {
   const v = DV[dir == null ? 0 : dir];
@@ -1004,10 +1098,14 @@ G.api = {
   tick(ms) { let left = ms; while (left > 0) { const s = Math.min(16, left); update(s); left -= s; } },
   target(i) { return computeTarget(G.ghosts[i]); },
   decideGhostDir(i) { return decideGhost(G.ghosts[i]); },
+  decideToward(i, target) { return decideToward(G.ghosts[i], target); },
   decideFrightDir(i) { return decideFright(G.ghosts[i]); },
   setPlayer(r, c, dir) { G.player.r = r; G.player.c = c; G.player.t = 0; G.player.dir = dir; G.player.lastDir = dir == null ? G.player.lastDir : dir; G.player.wantDir = dir; },
   setGhost(i, r, c, dir, state) { const g = G.ghosts[i]; g.r = r; g.c = c; g.t = 0; if (dir != null) g.dir = dir; if (state) g.state = state; },
-  forceMode(mode) { G.mode = mode; G.modeIndex = mode === 'scatter' ? 0 : 1; G.ghosts.forEach(g => { if (g.state === 'scatter' || g.state === 'chase') { reverseActor(g); g.state = mode; } }); },
+  forceMode(mode) { G.mode = mode; G.modeIndex = mode === 'scatter' ? 0 : 1; G.ghosts.forEach(g => { if (g.state === 'scatter' || g.state === 'chase') g.state = mode; }); },
+  refreshTargets() { refreshTargets(); },
+  rng() { return G.rng(); },
+  junctions() { return G.junctions; },
   forceFright() { startFright(); },
   forceClear() { G.dotsRemaining = 0; },
   setScore(n) { G.score = n; },

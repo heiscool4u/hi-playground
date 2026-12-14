@@ -7,7 +7,7 @@
 <meta name="description" content="그 시절 오락실 우주 편대 슈팅을 브라우저에서. PC 키보드와 모바일 터치 모두 지원합니다.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="별빛 편대 | 추억의 오락실">
-<meta property="og:description" content="곡선을 그리며 급강하하는 외계 편대, 대장 적의 포획 광선까지. PC·모바일 모두 됩니다.">
+<meta property="og:description" content="곡선을 그리며 급강하하는 외계 편대, 대장 적의 구름 그물과 도우미 위성까지. PC·모바일 모두 됩니다.">
 <meta property="og:url" content="https://heiscool4u.github.io/retro-arcade/games/02-star-fleet/">
 <meta property="og:image" content="https://heiscool4u.github.io/retro-arcade/games/02-star-fleet/og.png">
 <meta name="theme-color" content="#0a0c18">
@@ -167,17 +167,23 @@ const PLAYER_Y = PLAY_Y1 - 24;
 const PX = 2; // 스프라이트 도트 1개의 가상 픽셀 크기
 
 // ================= 규칙 상수 =================
-const ROWSPEC = [ // 편대 대열: 대장 4기 + 3종 각 8기
-  { type: 'Q', count: 4, y: PLAY_Y0 + 36, gap: 48 },
-  { type: 'C', count: 8, y: PLAY_Y0 + 60, gap: 24 },
-  { type: 'P', count: 8, y: PLAY_Y0 + 84, gap: 24 },
-  { type: 'J', count: 8, y: PLAY_Y0 + 108, gap: 24 },
+const ROW_ARCH_PX = 8; // 아치형 줄: 가운데가 양 끝보다 이만큼 위로 올라간다
+const ROWSPEC = [ // 편대 대열: 대장 3기(일자) + 아치형 6/7/8기
+  { type: 'Q', count: 3, y: PLAY_Y0 + 36, gap: 56, raise: 0 },
+  { type: 'C', count: 6, y: PLAY_Y0 + 62, gap: 24, raise: ROW_ARCH_PX },
+  { type: 'P', count: 7, y: PLAY_Y0 + 88, gap: 24, raise: ROW_ARCH_PX },
+  { type: 'J', count: 8, y: PLAY_Y0 + 114, gap: 24, raise: ROW_ARCH_PX },
 ];
-const SCORE = { J: { form: 50, dive: 100 }, P: { form: 80, dive: 160 }, C: { form: 100, dive: 200 }, Q: { form: 300, dive: 600 } };
-const BONUS_HIT_SCORE = 150, BONUS_PERFECT = 5000;
+const SCORE = { J: { form: 30, dive: 60 }, P: { form: 60, dive: 120 }, C: { form: 90, dive: 180 }, Q: { form: 250, dive: 500 } };
+const BONUS_EVERY = 4, METEOR_COUNT = 20, METEOR_SCORE = 100, METEOR_ALL_BONUS = 3000, METEOR_GAP_MS = 550;
 const PLAYER_SPEED = 120, PLAYER_MAX_BULLETS = 2, FIRE_COOLDOWN = 170;
-const CAPTURE_CHANCE = 0.32, CAPTURE_RADIUS = 15, BEAM_MS = 800, HOVER_GAP = 46, CAPTURE_COOLDOWN_MS = 8000;
-const RESPAWN_MS = 650, INVULN_MS = 1500, DUAL_INVULN_MS = 800;
+// 대장의 구름 그물: 플레이어 위에서 떨어뜨린다. 맞으면 잠시 느려질 뿐 목숨은 잃지 않는다.
+const NET_CHANCE = 0.32, NET_RADIUS = 24, NET_FALL_SPEED = 80, NET_SLOW_MS = 1500, NET_SLOW_FACTOR = 0.5;
+const NET_COOLDOWN_MS = 6000, NET_PAUSE_MS = 500, HOVER_GAP = 96;
+// 별조각(대장 격추 시 20%) -> 도우미 위성: 플레이어 옆을 돌며 자동 사격
+const SHARD_CHANCE = 0.2, SHARD_FALL_SPEED = 55;
+const SATELLITE_MAX = 2, SATELLITE_MS = 15000, SATELLITE_FIRE_MS = 600, SATELLITE_OFFSET = 18, SATELLITE_ORBIT_R = 5, SATELLITE_SPIN = 0.006;
+const RESPAWN_MS = 650, INVULN_MS = 1500;
 const DIFF = {
   easy:   { lives: 4, diveMult: 1.3, speedMult: 0.9,  bulletMult: 0.85, label: '적이 느리고 덜 쏩니다. 처음이라면 이걸로.' },
   normal: { lives: 3, diveMult: 1,   speedMult: 1,    bulletMult: 1,    label: '오락실 표준 난이도.' },
@@ -226,7 +232,7 @@ const SPR = {
     "..111..",
     "...1...",
   ],
-  Q: [ // 뿔 달린 왕관형 결정핵(대장, 2방 격추, 첫 피격에 색이 바뀐다) - 다리 없이 위로 뻗은 뿔 + 둥근 보석 몸통
+  Q: [ // 뿔 달린 왕관형 결정핵(대장, 2방 격추, 첫 피격에 뿔 하나가 부러진다) - 다리 없이 위로 뻗은 뿔 + 둥근 보석 몸통
     "1...........1",
     ".1.........1.",
     "..1.......1..",
@@ -237,6 +243,40 @@ const SPR = {
     "..122222221..",
     "...1222221...",
   ],
+  Qb: [ // 첫 피격 뒤의 대장: 왼쪽 뿔이 부러져 밑동만 남았다
+    "............1",
+    "...........1.",
+    "..1.......1..",
+    "...1222221...",
+    "..122222221..",
+    ".12222222221.",
+    ".12222222221.",
+    "..122222221..",
+    "...1222221...",
+  ],
+  M: [ // 운석(보너스 스테이지)
+    "..111..",
+    ".12211.",
+    "1122211",
+    "1222221",
+    "1122211",
+    ".11211.",
+    "..111..",
+  ],
+  sat: [ // 도우미 위성
+    "..1..",
+    ".121.",
+    "12221",
+    ".121.",
+    "..1..",
+  ],
+  shard: [ // 별조각 아이템
+    "..1..",
+    ".121.",
+    "11211",
+    ".121.",
+    "1...1",
+  ],
 };
 const PAL = {
   ship: { 1: '#3ad6c8', 2: '#ffe14a' },
@@ -245,7 +285,9 @@ const PAL = {
   P: { 1: '#f5a23a', 2: '#c9531a' },
   C: { 1: '#4ad8ff', 2: '#d8f6ff' },
   Q: { 1: '#e057c9', 2: '#ffd0f0' },
-  Qcrack: { 1: '#57e0a0', 2: '#e0fff0' },
+  M: { 1: '#8a6a52', 2: '#c9a27c' },
+  sat: { 1: '#8ff0ff', 2: '#ffffff' },
+  shard: { 1: '#ffd84a', 2: '#fff7b0' },
 };
 const spriteW = t => SPR[t][0].length * PX, spriteH = t => SPR[t].length * PX;
 
@@ -340,9 +382,8 @@ const SFX = {
   crack:   (s, t) => s.seq([700, 500], t, 0.05, 'square', 0.05),
   explode: (s, t) => { s.note(220, t, 0.16, 'square', 0.07, null, 40); s.note(90, t, 0.22, 'triangle', 0.16, null, 30); },
   pexplode:(s, t) => { s.seq([440, 330, 220, 150, 100], t, 0.06, 'square', 0.08); },
-  beam:    (s, t) => s.note(120, t, 0.7, 'sawtooth', 0.05, null, 900),
-  capture: (s, t) => s.seq([700, 500, 350, 200], t, 0.09, 'sawtooth', 0.07),
-  rescue:  (s, t) => s.seq([400, 500, 640, 800, 1000], t, 0.06, 'square', 0.07),
+  net:     (s, t) => s.seq([420, 330, 260, 200], t, 0.08, 'triangle', 0.08),
+  shard:   (s, t) => s.seq([880, 1175, 1568], t, 0.06, 'square', 0.06),
   oneup:   (s, t) => s.seq([523, 659, 784, 1047, 1319], t, 0.07),
   stage:   (s, t) => s.seq([523, 523, 523, 659, 587, 659, 784, 1047], t, 0.1, 'square', 0.06),
   perfect: (s, t) => s.seq([784, 988, 1175, 1568, 1975], t, 0.09, 'square', 0.08),
@@ -357,16 +398,16 @@ const G = {
   state: 'title', prev: null, difficulty: settings.diff,
   stage: 1, bonusStage: false, bonusHits: 0, bonusTotal: 0,
   score: 0, lives: 3, best: 0, next1up: FIRST_1UP,
-  player: { x: CX, y: PLAYER_Y, dual: false, state: 'alive', respawnT: 0, invuln: 0 },
-  enemies: [], playerBullets: [], enemyBullets: [], particles: [], popups: [], rescue: null,
-  diveTimer: 1600, captureCooldown: 0, formPhase: 0, breathPhase: 0,
+  player: { x: CX, y: PLAYER_Y, state: 'alive', respawnT: 0, invuln: 0, slowT: 0 },
+  enemies: [], playerBullets: [], enemyBullets: [], particles: [], popups: [],
+  nets: [], items: [], satellites: [],
+  diveTimer: 1600, netCooldown: 0, formPhase: 0, breathPhase: 0,
   stageBannerT: 0, time: 0, overShown: false, recordShown: false, rank: -1, danger: false,
 };
 
 // ================= 유틸 =================
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = t => t * t * (3 - 2 * t);
 function bez(p0, p1, p2, p3, t) {
   const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
@@ -381,50 +422,45 @@ function fireInterval() { return Math.max(500, 1400 - (G.stage - 1) * 60) * dm()
 function speedMult() { return Math.min(1.9, 1 + (G.stage - 1) * 0.05) * dm().speedMult; }
 function enemyBulletCap() { return Math.min(9, 3 + Math.floor((G.stage - 1) / 2)); }
 function maxDivers() { return Math.min(4, 1 + Math.floor((G.stage - 1) / 3)); }
-function hasCarrier() { return G.enemies.some(e => e.carrying); }
 
 // ================= 편대 구성 =================
 function buildFormation() {
   const list = [];
   ROWSPEC.forEach((row, ri) => {
-    const step = row.count === 4 ? 150 : 90;
+    const step = row.type === 'Q' ? 150 : 90;
+    const mid = (row.count - 1) / 2;
     for (let i = 0; i < row.count; i++) {
-      const x = CX + (i - (row.count - 1) / 2) * row.gap;
+      const x = CX + (i - mid) * row.gap;
+      const u = (i - mid) / mid; // -1(왼쪽 끝) ~ 1(오른쪽 끝)
+      const y = row.y - row.raise * (1 - u * u); // 아치: 가운데가 가장 높다
       list.push({
         type: row.type, hp: row.type === 'Q' ? 2 : 1, cracked: false,
         col: i, row: ri, side: i < row.count / 2 ? -1 : 1,
-        baseSlot: { x, y: row.y }, x, y: row.y,
+        baseSlot: { x, y }, x, y,
         state: 'wait', delay: ri * 750 + i * step,
-        carrying: false,
       });
     }
   });
   return list;
 }
-function buildBonusWaves() {
-  const list = [];
-  const types = ['J', 'P', 'C'];
-  for (let w = 0; w < 3; w++) {
-    for (let i = 0; i < 8; i++) {
-      const x = CX + (i - 3.5) * 24, y = PLAY_Y0 + 40 + w * 26;
-      list.push({
-        type: types[w], hp: 1, cracked: false, col: i, row: w, side: i < 4 ? -1 : 1,
-        baseSlot: { x, y }, x, y, state: 'wait', delay: w * 900 + i * 100, carrying: false, bonus: true,
-      });
-    }
-  }
-  return list;
+function buildMeteors() { // 운석 소나기: 위에서 아래로 천천히 떨어지며 가운데 쪽으로 살짝 기운다
+  return Array.from({ length: METEOR_COUNT }, (_, i) => {
+    const x = CX + Math.sin(i * 0.7) * 90;
+    return {
+      type: 'M', hp: 1, cracked: false, bonus: true, state: 'wait', delay: i * METEOR_GAP_MS,
+      x, y: PLAY_Y0 - 8, vx: (CX - x) * 0.15, vy: 60 + (i % 4) * 8,
+    };
+  });
 }
 
 // ================= 진입 경로 =================
-function startEntry(e, exit) {
+function startEntry(e) {
   const side = e.side, startY = 12 + e.row * 5;
   const p0 = { x: side < 0 ? -16 : VW + 16, y: startY };
   const p1 = { x: CX + side * 56, y: PLAY_Y0 + (PLAY_Y1 - PLAY_Y0) * 0.42 };
   const target = e.baseSlot;
-  const p2 = exit ? { x: target.x, y: target.y - 16 } : { x: target.x, y: target.y - 44 };
-  const p3 = exit ? { x: target.x + side * 30, y: VH + 20 } : target;
-  e.entry = { p0, p1, p2, p3, t: 0, dur: exit ? 2000 : 1500, exit };
+  const p2 = { x: target.x, y: target.y - 44 };
+  e.entry = { p0, p1, p2, p3: target, t: 0, dur: 1500 };
   e.state = 'enter';
 }
 function updateEntry(e, dt) {
@@ -432,10 +468,11 @@ function updateEntry(e, dt) {
   const t = Math.min(1, e.entry.t / e.entry.dur);
   const pos = bez(e.entry.p0, e.entry.p1, e.entry.p2, e.entry.p3, smooth(t));
   e.x = pos.x; e.y = pos.y;
-  if (t >= 1) {
-    if (e.entry.exit) removeFromArray(G.enemies, e); // 보너스 스테이지: 맞히지 못하고 통과
-    else e.state = 'formation';
-  }
+  if (t >= 1) e.state = 'formation';
+}
+function updateMeteor(e, dt) {
+  e.x += e.vx * dt / 1000; e.y += e.vy * dt / 1000;
+  if (e.y > PLAY_Y1 + 8) e.gone = true; // 깨지 못하고 지나감
 }
 function removeFromArray(arr, e) { const i = arr.indexOf(e); if (i >= 0) arr.splice(i, 1); }
 
@@ -462,8 +499,8 @@ function tryStartDive() {
   if (diving >= maxDivers()) return;
   const e = pickDiver();
   if (!e) return;
-  if (e.type === 'Q' && G.captureCooldown <= 0 && !G.player.dual && !hasCarrier() && Math.random() < CAPTURE_CHANCE) {
-    startCaptureDive(e);
+  if (e.type === 'Q' && G.netCooldown <= 0 && Math.random() < NET_CHANCE) {
+    startNetDive(e);
   } else {
     startAttackDive(e);
   }
@@ -479,15 +516,14 @@ function startAttackDive(e) {
   };
   e.fireTimer = rnd(250, 500);
 }
-function startCaptureDive(e) {
-  G.captureCooldown = CAPTURE_COOLDOWN_MS;
-  e.state = 'diving'; e.diveKind = 'capture'; e.capPhase = 'descend';
+function startNetDive(e) {
+  G.netCooldown = NET_COOLDOWN_MS;
+  e.state = 'diving'; e.diveKind = 'net'; e.netPhase = 'descend';
   const hx = clamp(G.player.x, 30, VW - 30), hy = G.player.y - HOVER_GAP;
   e.dive = {
     p0: { x: e.x, y: e.y }, p1: { x: e.x, y: e.y + 60 },
     p2: { x: hx, y: hy - 40 }, p3: { x: hx, y: hy }, t: 0, dur: 1100 / speedMult(),
   };
-  Sound.sfx('beam', 0.15);
 }
 function startReturn(e) {
   e.state = 'returning';
@@ -510,16 +546,16 @@ function updateDiving(e, dt) {
       e.fireTimer = fireInterval() * rnd(0.6, 1.3);
     }
     if (t >= 1) startReturn(e);
-  } else { // capture
-    if (e.capPhase === 'descend') {
+  } else { // net
+    if (e.netPhase === 'descend') {
       e.dive.t += dt;
       const t = Math.min(1, e.dive.t / e.dive.dur);
       const pos = bez(e.dive.p0, e.dive.p1, e.dive.p2, e.dive.p3, smooth(t));
       e.x = pos.x; e.y = pos.y;
-      if (t >= 1) { e.capPhase = 'beam'; e.beamT = 0; }
-    } else if (e.capPhase === 'beam') {
-      e.beamT += dt;
-      if (e.beamT >= BEAM_MS) { resolveCapture(e); startReturn(e); }
+      if (t >= 1) { e.netPhase = 'drop'; e.netT = 0; dropNet(e); }
+    } else {
+      e.netT += dt;
+      if (e.netT >= NET_PAUSE_MS) startReturn(e);
     }
   }
 }
@@ -531,32 +567,67 @@ function updateReturning(e, dt) {
   if (t >= 1) { e.state = 'formation'; e.x = e.baseSlot.x; e.y = e.baseSlot.y; }
 }
 
-// ================= 포획 광선 =================
-function resolveCapture(e) {
+// ================= 구름 그물 · 별조각 · 도우미 위성 =================
+function dropNet(e) {
+  G.nets.push({ x: e.x, y: e.y + 10, r: NET_RADIUS });
+  Sound.sfx('net');
+}
+function netTouches(n, p) { // 원(그물)과 기체 사각형이 겹치는지
+  const dx = Math.max(Math.abs(n.x - p.x) - spriteW('ship') / 2, 0);
+  const dy = Math.max(Math.abs(n.y - p.y) - spriteH('ship') / 2, 0);
+  return dx * dx + dy * dy < n.r * n.r;
+}
+function updateNets(dt) {
   const p = G.player;
-  if (p.state === 'alive' && !p.dual && p.invuln <= 0 && Math.abs(p.x - e.x) < CAPTURE_RADIUS) {
-    e.carrying = true;
-    Sound.sfx('capture');
-    doCapturePlayer();
+  for (const n of G.nets) {
+    n.y += NET_FALL_SPEED * dt / 1000;
+    if (p.state === 'alive' && netTouches(n, p)) {
+      n.dead = true; p.slowT = NET_SLOW_MS;
+      Sound.sfx('net'); popup('구름 그물!', '#8ff0ff');
+    }
+  }
+  G.nets = G.nets.filter(n => !n.dead && n.y < VH + n.r);
+}
+function addSatellite() {
+  Sound.sfx('shard');
+  if (G.satellites.length < SATELLITE_MAX) {
+    const side = G.satellites.some(s => s.side < 0) ? 1 : -1;
+    G.satellites.push({ side, ang: 0, t: SATELLITE_MS, fireT: SATELLITE_FIRE_MS, shots: 0, x: G.player.x, y: G.player.y });
+    popup('도우미 위성!', '#8ff0ff');
+  } else {
+    const s = G.satellites.reduce((a, b) => (a.t <= b.t ? a : b)); // 가득 차면 가장 오래된 위성의 시간을 되돌린다
+    s.t = SATELLITE_MS;
   }
 }
-function doCapturePlayer() {
-  spawnParticles(G.player.x, G.player.y, '#3ad6c8');
-  Sound.sfx('pexplode', 0.1);
-  G.lives--;
-  if (G.lives < 0) { gameOver(); return; }
-  G.player.state = 'respawning'; G.player.respawnT = RESPAWN_MS;
+function updateItems(dt) {
+  const p = G.player;
+  for (const it of G.items) {
+    it.y += it.vy * dt / 1000;
+    if (p.state === 'alive' && rectHit(it.x, it.y, 8, 8, p.x, p.y, spriteW('ship'), spriteH('ship'))) { it.dead = true; addSatellite(); }
+  }
+  G.items = G.items.filter(it => !it.dead && it.y < VH + 10);
 }
-function startRescue(x, y) {
-  G.rescue = { x0: x, y0: y, t: 0, dur: 600 };
+function updateSatellites(dt) {
+  const p = G.player;
+  if (p.state !== 'alive') return;
+  for (const s of G.satellites) {
+    s.t -= dt; s.ang += dt * SATELLITE_SPIN; s.fireT -= dt;
+    s.x = p.x + s.side * SATELLITE_OFFSET + Math.cos(s.ang) * SATELLITE_ORBIT_R;
+    s.y = p.y + Math.sin(s.ang) * SATELLITE_ORBIT_R;
+    if (s.fireT <= 0) {
+      s.fireT += SATELLITE_FIRE_MS; s.shots++;
+      G.playerBullets.push({ x: s.x, y: s.y - 6, sat: true });
+      Sound.sfx('shoot');
+    }
+  }
+  G.satellites = G.satellites.filter(s => s.t > 0);
 }
 
 // ================= 총알 =================
 function firePlayer() {
-  if (G.player.state !== 'alive' || G.playerBullets.length >= PLAYER_MAX_BULLETS) return;
+  if (G.player.state !== 'alive' || G.playerBullets.filter(b => !b.sat).length >= PLAYER_MAX_BULLETS) return;
   if (G.player.fireCd > 0) return;
   G.playerBullets.push({ x: G.player.x, y: G.player.y - 9 });
-  if (G.player.dual) G.playerBullets.length > PLAYER_MAX_BULLETS && G.playerBullets.pop();
   G.player.fireCd = FIRE_COOLDOWN;
   Sound.sfx('shoot');
 }
@@ -578,7 +649,7 @@ function hitEnemy(e) {
   if (e.type === 'Q') {
     e.hp--;
     if (e.hp <= 0) { addScore(scoreForKill(e)); killEnemy(e); }
-    else { e.cracked = true; Sound.sfx('crack'); }
+    else { e.cracked = true; spawnParticles(e.x - 12, e.y - 8, PAL.Q[1]); Sound.sfx('crack'); } // 뿔 하나가 부러진다
   } else {
     addScore(scoreForKill(e));
     killEnemy(e);
@@ -588,7 +659,7 @@ function killEnemy(e) {
   removeFromArray(G.enemies, e);
   spawnParticles(e.x, e.y, colorForType(e.type));
   Sound.sfx('explode');
-  if (e.carrying) startRescue(e.x, e.y + 14);
+  if (e.type === 'Q' && Math.random() < SHARD_CHANCE) G.items.push({ x: e.x, y: e.y, vy: SHARD_FALL_SPEED });
 }
 function colorForType(t) { return PAL[t] ? PAL[t][1] : '#fff'; }
 
@@ -596,16 +667,11 @@ function colorForType(t) { return PAL[t] ? PAL[t][1] : '#fff'; }
 function hitPlayer() {
   const p = G.player;
   if (p.state !== 'alive' || p.invuln > 0) return;
-  if (p.dual) {
-    p.dual = false; p.invuln = DUAL_INVULN_MS;
-    Sound.sfx('hit'); popup('기체 손실', '#ff7ad9');
-    return;
-  }
   spawnParticles(p.x, p.y, '#3ad6c8');
   Sound.sfx('pexplode');
   G.lives--;
   if (G.lives < 0) { gameOver(); return; }
-  p.state = 'respawning'; p.respawnT = RESPAWN_MS;
+  p.state = 'respawning'; p.respawnT = RESPAWN_MS; p.slowT = 0;
 }
 
 // ================= 프레임 갱신 =================
@@ -613,13 +679,15 @@ function updatePlayer(dt) {
   const p = G.player;
   if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
   if (p.fireCd > 0) p.fireCd = Math.max(0, p.fireCd - dt);
+  if (p.slowT > 0) p.slowT = Math.max(0, p.slowT - dt);
   if (p.state === 'respawning') {
     p.respawnT -= dt;
     if (p.respawnT <= 0) { p.state = 'alive'; p.x = CX; p.invuln = INVULN_MS; }
     return;
   }
-  const half = (p.dual ? spriteW('ship') + 14 : spriteW('ship')) / 2 + 8;
-  if (Input.dir) p.x = clamp(p.x + Input.dir * PLAYER_SPEED * dt / 1000, half, VW - half);
+  const half = spriteW('ship') / 2 + 8;
+  const speed = PLAYER_SPEED * (p.slowT > 0 ? NET_SLOW_FACTOR : 1);
+  if (Input.dir) p.x = clamp(p.x + Input.dir * speed * dt / 1000, half, VW - half);
   if (Input.fire) firePlayer();
 }
 function updateBullets(dt) {
@@ -630,41 +698,29 @@ function updateBullets(dt) {
 }
 function updateEnemies(dt) {
   for (const e of G.enemies) {
-    if (e.state === 'wait') { e.delay -= dt; if (e.delay <= 0) startEntry(e, !!e.bonus); }
+    if (e.state === 'wait') {
+      e.delay -= dt;
+      if (e.delay <= 0) { if (e.bonus) e.state = 'meteor'; else startEntry(e); }
+    }
     else if (e.state === 'enter') updateEntry(e, dt);
     else if (e.state === 'diving') updateDiving(e, dt);
     else if (e.state === 'returning') updateReturning(e, dt);
+    else if (e.state === 'meteor') updateMeteor(e, dt);
   }
+  G.enemies = G.enemies.filter(e => !e.gone);
   updateFormation(dt);
   if (!G.bonusStage) {
-    G.captureCooldown = Math.max(0, G.captureCooldown - dt);
+    G.netCooldown = Math.max(0, G.netCooldown - dt);
     G.diveTimer -= dt;
     if (G.diveTimer <= 0) { tryStartDive(); G.diveTimer = diveInterval() * rnd(0.75, 1.25); }
-  }
-  if (G.rescue) {
-    G.rescue.t += dt;
-    const t = Math.min(1, G.rescue.t / G.rescue.dur);
-    // 도착 애니메이션이 끝나도 플레이어가 아직 부활 중이면(다른 대장에게 연속으로 붙잡힌 경우)
-    // 기체가 살아날 때까지 기다렸다가 합류시킨다(그냥 사라뜨리지 않는다).
-    if (t >= 1 && G.player.state === 'alive') {
-      if (!G.player.dual) { G.player.dual = true; popup('쌍발 기체!', '#4ad8ff'); Sound.sfx('rescue'); }
-      G.rescue = null;
-    }
   }
 }
 function collideBulletEnemy(b) {
   for (const e of G.enemies) {
-    if (e.carrying) {
-      const cy = e.y + 14;
-      if (rectHit(b.x, b.y, 3, 9, e.x, cy, spriteW('ship') * 0.7, spriteH('ship') * 0.7)) {
-        e.carrying = false; spawnParticles(e.x, cy, '#3ad6c8'); Sound.sfx('hit');
-        return true;
-      }
-    }
     if (e.state === 'wait') continue;
     if (rectHit(b.x, b.y, 3, 9, e.x, e.y, spriteW(e.type), spriteH(e.type))) {
       if (e.bonus) {
-        G.bonusHits++; addScore(BONUS_HIT_SCORE);
+        G.bonusHits++; addScore(METEOR_SCORE);
         removeFromArray(G.enemies, e); spawnParticles(e.x, e.y, colorForType(e.type)); Sound.sfx('explode');
       } else hitEnemy(e);
       return true;
@@ -704,15 +760,15 @@ function checkStageClear() {
 function startStage(n) {
   G.state = 'playing'; G.stage = n; G.bonusStage = false;
   G.enemies = buildFormation();
-  G.playerBullets = []; G.enemyBullets = []; G.particles = []; G.rescue = null;
-  G.diveTimer = diveInterval(); G.captureCooldown = 0;
+  G.playerBullets = []; G.enemyBullets = []; G.particles = []; G.nets = []; G.items = [];
+  G.diveTimer = diveInterval(); G.netCooldown = 0;
   G.stageBannerT = 1600;
   Sound.bgmStart(0.3);
 }
 function startBonusStage() {
   G.state = 'playing'; G.bonusStage = true; G.bonusHits = 0;
-  G.enemies = buildBonusWaves(); G.bonusTotal = G.enemies.length;
-  G.playerBullets = []; G.enemyBullets = []; G.particles = []; G.rescue = null;
+  G.enemies = buildMeteors(); G.bonusTotal = G.enemies.length;
+  G.playerBullets = []; G.enemyBullets = []; G.particles = []; G.nets = []; G.items = [];
   G.stageBannerT = 1600;
   Sound.bgmStart(0.3);
 }
@@ -724,24 +780,24 @@ function finishStage() {
   $('#stageTitle').textContent = `STAGE ${G.stage} CLEAR!`;
   $('#stageBonus').textContent = `클리어 보너스 +${bonus}`;
   const next = G.stage + 1;
-  $('#stageNext').textContent = next % 3 === 0
-    ? '다음은 보너스 스테이지! 적이 총을 쏘지 않습니다. 전부 격추해 보세요.'
+  $('#stageNext').textContent = G.stage % BONUS_EVERY === 0
+    ? `다음은 보너스 스테이지 '운석 소나기'! 떨어지는 운석 ${METEOR_COUNT}개를 모두 깨 보세요.`
     : `다음은 스테이지 ${next} · 급강하가 더 잦아지고 빨라집니다.`;
   showScreen('scrStage');
 }
 function finishBonusStage() {
   G.state = 'stageclear';
   const perfect = G.bonusHits >= G.bonusTotal && G.bonusTotal > 0;
-  if (perfect) { addScore(BONUS_PERFECT); Sound.sfx('perfect'); } else Sound.sfx('stage');
+  if (perfect) { addScore(METEOR_ALL_BONUS); Sound.sfx('perfect'); } else Sound.sfx('stage');
   Sound.bgmStop();
   $('#stageTitle').textContent = 'BONUS STAGE';
-  $('#stageBonus').textContent = perfect ? `전부 명중! PERFECT +${BONUS_PERFECT}` : `명중 ${G.bonusHits} / ${G.bonusTotal}`;
+  $('#stageBonus').textContent = perfect ? `운석 전부 파괴! PERFECT +${METEOR_ALL_BONUS}` : `운석 파괴 ${G.bonusHits} / ${G.bonusTotal}`;
   $('#stageNext').textContent = `다음은 스테이지 ${G.stage + 1}.`;
   showScreen('scrStage');
 }
 function nextAfterClear() {
   if (G.bonusStage) startStage(G.stage + 1);
-  else if (G.stage % 3 === 0) startBonusStage();
+  else if (G.stage % BONUS_EVERY === 0) startBonusStage();
   else startStage(G.stage + 1);
   hideOverlay();
 }
@@ -750,8 +806,9 @@ function nextAfterClear() {
 function resetRun() {
   G.score = 0; G.next1up = FIRST_1UP; G.recordShown = false;
   G.lives = dm().lives - 1; // 화면에 나와 있는 1기는 별도 표시
-  G.player = { x: CX, y: PLAYER_Y, dual: false, state: 'alive', respawnT: 0, invuln: INVULN_MS, fireCd: 0 };
-  G.enemies = []; G.playerBullets = []; G.enemyBullets = []; G.particles = []; G.popups = []; G.rescue = null;
+  G.player = { x: CX, y: PLAYER_Y, state: 'alive', respawnT: 0, invuln: INVULN_MS, fireCd: 0, slowT: 0 };
+  G.enemies = []; G.playerBullets = []; G.enemyBullets = []; G.particles = []; G.popups = [];
+  G.nets = []; G.items = []; G.satellites = [];
   G.time = 0; G.danger = false; Sound.danger = false;
   const top = store.get('ra-02-scores-' + G.difficulty, []);
   G.best = top.length ? top[0].s : 0;
@@ -863,7 +920,6 @@ document.querySelectorAll('#pad [data-act]').forEach(b => {
   b.addEventListener('pointerdown', e => {
     e.preventDefault();
     b.classList.add('on');
-    try { b.setPointerCapture(e.pointerId); } catch (err) { /* 일부 브라우저 미지원 */ }
     Sound.init();
     if (G.state === 'playing' || act === 'pause') press(act);
     else if (PAD_MENU[act]) menuInput(PAD_MENU[act]);
@@ -871,7 +927,7 @@ document.querySelectorAll('#pad [data-act]').forEach(b => {
   const up = () => { b.classList.remove('on'); release(act); };
   b.addEventListener('pointerup', up);
   b.addEventListener('pointercancel', up);
-  b.addEventListener('lostpointercapture', up);
+  b.addEventListener('pointerleave', up); // 손가락·마우스가 버튼 밖으로 나가면 뗀 것으로 본다
   b.addEventListener('contextmenu', e => e.preventDefault());
 });
 
@@ -964,26 +1020,38 @@ function drawSprite(sprite, palette, cx, cy, overrideColor) {
     }
   }
 }
-function drawShip(x, y, dual, dim, blink) {
+function drawShip(x, y, dim, blink) {
   if (blink) return;
-  const pal = dim ? PAL.shipDim : PAL.ship;
-  if (dual) { drawSprite(SPR.ship, pal, x - 12, y); drawSprite(SPR.ship, pal, x + 12, y); }
-  else drawSprite(SPR.ship, pal, x, y);
+  drawSprite(SPR.ship, dim ? PAL.shipDim : PAL.ship, x, y);
 }
 function drawEnemy(e) {
   if (e.state === 'wait') return;
-  const pal = e.type === 'Q' ? (e.cracked ? PAL.Qcrack : PAL.Q) : PAL[e.type];
-  if (e.type === 'J') ctx.globalAlpha = 0.78; // 해파리 몸통은 반투명하게
-  drawSprite(SPR[e.type], pal, e.x, e.y);
-  ctx.globalAlpha = 1;
-  if (e.carrying) drawSprite(SPR.ship, PAL.shipDim, e.x, e.y + 14);
-  if (e.diveKind === 'capture' && e.capPhase === 'beam') {
-    const w = lerp(4, 30, Math.min(1, e.beamT / BEAM_MS));
-    const grad = ctx.createLinearGradient(0, e.y, 0, G.player.y);
-    grad.addColorStop(0, 'rgba(255,120,220,.55)'); grad.addColorStop(1, 'rgba(255,120,220,.05)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(R(e.x - w / 2), R(e.y), R(w), R(G.player.y - e.y));
+  if (e.type === 'M') { // 운석: 위로 꼬리를 끈다
+    ctx.globalAlpha = 0.35; ctx.fillStyle = '#ffb35a';
+    ctx.fillRect(R(e.x - 2), R(e.y - 16), 4, 12); ctx.fillRect(R(e.x - 1), R(e.y - 24), 2, 8);
+    ctx.globalAlpha = 1;
   }
+  const spr = e.type === 'Q' && e.cracked ? SPR.Qb : SPR[e.type]; // 대장은 첫 피격 뒤 뿔이 부러진 모양
+  if (e.type === 'J') ctx.globalAlpha = 0.78; // 해파리 몸통은 반투명하게
+  drawSprite(spr, PAL[e.type], e.x, e.y);
+  ctx.globalAlpha = 1;
+}
+function drawNet(n) { // 구름 모양(둘레의 몽실한 덩어리) + 그물 눈금
+  ctx.fillStyle = '#bfe9ff'; ctx.strokeStyle = '#e8f8ff'; ctx.lineWidth = 1;
+  const puffs = 9, pr = n.r * 0.32, ring = n.r - pr * 0.8;
+  ctx.globalAlpha = 0.3;
+  ctx.beginPath(); ctx.arc(n.x, n.y, ring, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < puffs; i++) {
+    const a = i * Math.PI * 2 / puffs;
+    ctx.beginPath(); ctx.arc(n.x + Math.cos(a) * ring, n.y + Math.sin(a) * ring, pr, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 0.75;
+  ctx.beginPath();
+  const d = n.r * 0.62;
+  ctx.moveTo(n.x - d, n.y - d); ctx.lineTo(n.x + d, n.y + d); ctx.moveTo(n.x + d, n.y - d); ctx.lineTo(n.x - d, n.y + d);
+  ctx.moveTo(n.x - ring, n.y); ctx.lineTo(n.x + ring, n.y); ctx.moveTo(n.x, n.y - ring); ctx.lineTo(n.x, n.y + ring);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
 }
 function drawParticles(dt) {
   for (const p of G.particles) p.t += dt;
@@ -1034,13 +1102,14 @@ function draw() {
 
   if (G.state === 'playing' || G.state === 'paused' || G.state === 'stageclear') {
     for (const e of G.enemies) drawEnemy(e);
-    if (G.rescue) {
-      const t = Math.min(1, G.rescue.t / G.rescue.dur);
-      drawSprite(SPR.ship, PAL.shipDim, lerp(G.rescue.x0, G.player.x, t), lerp(G.rescue.y0, G.player.y, t));
-    }
+    for (const n of G.nets) drawNet(n);
+    for (const it of G.items) drawSprite(SPR.shard, PAL.shard, it.x, it.y);
     const p = G.player;
     const blink = p.invuln > 0 && Math.floor(performance.now() / 100) % 2 === 0;
-    if (p.state === 'alive') drawShip(p.x, p.y, p.dual, false, blink);
+    if (p.state === 'alive') {
+      drawShip(p.x, p.y, p.slowT > 0, blink); // 그물에 걸린 동안은 어둡게
+      for (const s of G.satellites) if (s.t > 3000 || Math.floor(s.t / 120) % 2 === 0) drawSprite(SPR.sat, PAL.sat, s.x, s.y);
+    }
     ctx.fillStyle = '#fff7b0';
     for (const b of G.playerBullets) ctx.fillRect(R(b.x - 1.5), R(b.y - 4), 3, 9);
     ctx.fillStyle = '#ff5a5a';
@@ -1063,7 +1132,10 @@ function update(dt) {
   if (G.state !== 'playing') return;
   G.time += dt;
   updatePlayer(dt);
+  updateSatellites(dt);
   updateEnemies(dt);
+  updateNets(dt);
+  updateItems(dt);
   updateBullets(dt);
   collisions();
   for (const pt of G.particles) pt.t += dt; // draw()에서도 갱신되지만 일시정지 대비 이중 안전

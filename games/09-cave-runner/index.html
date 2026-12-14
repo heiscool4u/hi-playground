@@ -183,6 +183,7 @@ const rc = (x, y, w, h, ch) => [x, y, w, h, ch];
 const L1 = mkLevel(90, [
   pit(14, 3), pit(28, 2), pit(44, 3), pit(60, 2), pit(74, 3),
   pt(6, 9, 'B'), pt(7, 9, 'B'), pt(20, 9, 'P'), pt(52, 9, 'B'),
+  pt(5, 11, '='), pt(19, 11, '='), pt(51, 11, '='), // 상자 왼쪽 계단 1칸(올라서서 점프하면 상자 윗면 위로 여유 있게 올라간다)
   pt(36, 8, 'F'), pt(37, 8, 'F'), pt(38, 8, 'F'),
   pt(10, 11, '1'), pt(24, 11, '2'), pt(40, 11, '1'), pt(56, 6, '3'), pt(68, 11, '2'),
   pt(48, 11, 'C'), pt(86, 11, 'G'),
@@ -192,6 +193,7 @@ const L2 = mkLevel(100, [
   rc(0, 0, 100, 2, '='), // 동굴 천장(장식, 손 닿지 않는 높이)
   pit(18, 2), pit(36, 3), pit(54, 2), pit(70, 4), pit(88, 2),
   pt(8, 9, 'B'), pt(9, 9, 'B'), pt(10, 9, 'B'), pt(42, 9, 'P'), pt(64, 9, 'B'),
+  pt(7, 11, '='), pt(41, 11, '='), pt(63, 11, '='),
   pt(46, 8, 'F'), pt(47, 8, 'F'),
   pt(14, 11, '2'), pt(30, 7, '3'), pt(46, 11, '1'), pt(58, 11, '2'), pt(76, 7, '3'), pt(92, 11, '1'),
   pt(52, 11, 'C'), pt(96, 11, 'G'),
@@ -204,6 +206,7 @@ const L3 = mkLevel(95, [
   pt(52, 9, 'V'), rc(58, 9, 3, 1, '='), rc(64, 8, 2, 1, '='),
   pt(70, 9, 'H'), rc(80, 11, 4, 1, '='),
   pt(4, 9, 'B'), pt(88, 9, 'P'),
+  pt(3, 11, '='), pt(87, 11, '='),
   pt(17, 9, 'F'), pt(58, 8, 'F'),
   pt(12, 10, '2'), pt(20, 6, '3'), pt(46, 10, '1'), pt(66, 6, '3'), pt(82, 10, '2'),
   pt(45, 10, 'C'), pt(92, 11, 'G'),
@@ -215,6 +218,7 @@ const L4 = mkLevel(100, [
   pit(78, 3),
   pt(54, 10, 'H'), pt(79, 10, 'V'),
   pt(8, 9, 'B'), pt(9, 9, 'B'), pt(40, 9, 'P'), pt(62, 9, 'B'),
+  pt(7, 11, '='), pt(39, 11, '='), pt(61, 11, '='),
   pt(44, 8, 'F'), pt(45, 8, 'F'),
   pt(12, 11, '1'), pt(22, 11, '2'), pt(30, 6, '3'), pt(46, 11, '1'),
   pt(58, 11, '2'), pt(66, 6, '3'), pt(90, 11, '1'), pt(94, 11, '2'),
@@ -233,7 +237,7 @@ const PALETTE = [
 ];
 const hash2 = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
 const STAGE_DEFS = [
-  { grid: L1, w: 90, time: 100, pal: PALETTE[0], desc: '완만한 들판. 구덩이를 건너고 상자를 쳐 보세요.' },
+  { grid: L1, w: 90, time: 100, pal: PALETTE[0], desc: '완만한 들판. 구덩이를 건너고 상자 위에 올라서 열어 보세요.' },
   { grid: L2, w: 100, time: 110, pal: PALETTE[1], desc: '어두운 동굴. 익룡이 더 자주 나타납니다.' },
   { grid: L3, w: 95, time: 120, pal: PALETTE[2], desc: '나뭇가지를 건너뛰는 구간. 움직이는 발판 조심.' },
   { grid: L4, w: 100, time: 130, pal: PALETTE[3], desc: '용암과 구덩이가 함께. 가장 어려운 마지막 관문.' },
@@ -365,7 +369,7 @@ const SFX = {
   stomp:   (s, t) => s.slide(500, 120, t, 0.12, 'square', 0.09),
   hurt:    (s, t) => s.slide(300, 90, t, 0.3, 'sawtooth', 0.08),
   power:   (s, t) => s.seq([392, 494, 587, 784, 988], t, 0.06),
-  shrink:  (s, t) => s.slide(500, 180, t, 0.25, 'sawtooth', 0.07),
+  shield:  (s, t) => s.slide(500, 180, t, 0.25, 'sawtooth', 0.07),
   fruit:   (s, t) => s.seq([784, 1047], t, 0.04, 'square', 0.05),
   lifeup:  (s, t) => s.seq([523, 659, 784, 1047, 1319, 1568], t, 0.07),
   axe:     (s, t) => s.slide(700, 300, t, 0.1, 'sawtooth', 0.06),
@@ -393,11 +397,12 @@ const GRAVITY = 1000, MAX_FALL = 420;
 const WALK_MAX = 95, RUN_MAX = 170, ACCEL = 650, AIR_ACCEL = 420, FRICTION = 800, AIR_FRICTION = 260;
 const JUMP_V = -320, JUMP_CUT_VEL = -130, COYOTE_MS = 110, JUMP_BUFFER_MS = 130;
 const STOMP_V = -260, INVULN_MS = 1400;
-const FRUIT_SCORE = 10, ENEMY_SCORE = 100, TIME_BONUS_PER_SEC = 50, FRUIT_FOR_1UP = 100;
+const FRUIT_SCORE = 10, ENEMY_SCORE = 100, TIME_BONUS_PER_SEC = 30, FRUIT_FOR_1UP = 50;
+const SHIELD_INVULN_MS = 900, ITEM_LIFE_MS = 5000, ITEM_HOVER_Y = 34;
 const AXE_SPEED = 230, AXE_COOLDOWN_MS = 420, AXE_LIFE_MS = 900, AXE_MAX = 2;
 const ENEMY_BASE = { rock: { w: 14, h: 14, speed: 68 }, dino: { w: 14, h: 13, speed: 36 }, ptero: { w: 16, h: 12, speed: 52, amp: 18, freq: 1.6 } };
 const MOVER_AMP_X = 3 * TILE, MOVER_AMP_Y = 2 * TILE, MOVER_SPEED = 1.0, MOVER_W = 32, MOVER_H = 8;
-const PLY_W = 14, PLY_H = 18, PLY_H_BIG = 26;
+const PLY_W = 14, PLY_H = 18;
 
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -456,7 +461,7 @@ function moveAxisX(e, dt, lv) {
   }
   return false;
 }
-function moveAxisY(e, dt, lv, onBump) {
+function moveAxisY(e, dt, lv, onLand) {
   e.y += e.vy * dt;
   const dir = e.vy > 0 ? 1 : e.vy < 0 ? -1 : 0;
   e.onGround = false;
@@ -466,8 +471,8 @@ function moveAxisY(e, dt, lv, onBump) {
   const tx0 = Math.floor(e.x / TILE), tx1 = Math.floor((e.x + e.w - 1) / TILE);
   for (let tx = tx0; tx <= tx1; tx++) {
     if (solidAt(lv, tx, ty)) {
-      if (dir > 0) { e.y = ty * TILE - e.h; e.vy = 0; e.onGround = true; }
-      else { e.y = (ty + 1) * TILE; e.vy = 0; if (onBump) onBump(tx, ty); }
+      if (dir > 0) { e.y = ty * TILE - e.h; e.vy = 0; e.onGround = true; if (onLand) onLand(tx, ty); }
+      else { e.y = (ty + 1) * TILE; e.vy = 0; }
       return;
     }
   }
@@ -497,7 +502,7 @@ function updatePlayer(dt) {
   const lv = G.level;
   const wasGround = p.onGround;
   moveAxisX(p, dt, lv);
-  moveAxisY(p, dt, lv, (tx, ty) => hitBox(tx, ty));
+  moveAxisY(p, dt, lv, (tx, ty) => hitBox(tx, ty)); // 상자는 위에서 밟아 착지할 때만 열린다(아래에서 부딪혀도 안 열림)
   // 이동 발판: 위에 서 있으면 함께 움직인다
   let onMover = null;
   for (const m of G.movers) {
@@ -560,15 +565,10 @@ function hitBox(tx, ty) {
     lv.grid[ty][tx] = 'U'; addFruit(1); Sound.sfx('fruit'); popup('+10', '#ffd84a', tx * TILE, ty * TILE - 4); spawnSparkle(tx * TILE + 8, ty * TILE + 8, '#ffd84a');
   } else if (ch === 'P') {
     lv.grid[ty][tx] = 'X'; Sound.sfx('power');
-    G.items.push({ x: tx * TILE + 2, y: ty * TILE - 12, w: 12, h: 12, vx: 40, vy: -140, landed: false });
+    const baseY = ty * TILE - ITEM_HOVER_Y; // 열린 자리 위에서 제자리로 둥실 뜬다(옆 이동 없음)
+    G.items.push({ x: tx * TILE + 2, y: baseY, baseY, w: 12, h: 12, vx: 0, t: 0 });
   } else return;
   G.bumps.push({ tx, ty, t: 0 });
-}
-function setPower(v) {
-  const p = G.player;
-  if (v === p.power) return;
-  const oldH = p.h, newH = v ? PLY_H_BIG : PLY_H;
-  p.h = newH; p.y -= (newH - oldH); p.power = v;
 }
 function loseLife() {
   if (G.state !== 'playing') return;
@@ -630,24 +630,21 @@ function collidePlayerEnemies() {
 function damagePlayer() {
   const p = G.player;
   if (p.invuln > 0) return;
-  if (p.power) { setPower(false); p.invuln = INVULN_MS; Sound.sfx('shrink'); }
+  if (p.power) { p.power = false; p.invuln = SHIELD_INVULN_MS; Sound.sfx('shield'); spawnSparkle(p.x + p.w / 2, p.y + p.h / 2, '#8fd6ff'); } // 방어막만 깨지고 강화 해제
   else loseLife();
 }
 
-// ================= 파워 아이템 · 도끼 =================
+// ================= 강화 아이템(깃털 머리띠) · 도끼 =================
 function updateItems(dt) {
-  const lv = G.level;
   for (const it of G.items) {
-    it.vy = Math.min(MAX_FALL, it.vy + GRAVITY * dt);
-    if (it.landed) moveAxisX(it, dt, lv); else it.x += it.vx * dt;
-    moveAxisY(it, dt, lv);
-    if (it.onGround) { it.landed = true; }
+    it.t += dt * 1000;
+    it.y = it.baseY + Math.sin(it.t / 260) * 3; // 제자리 위아래 둥실
+    if (it.t >= ITEM_LIFE_MS) it.dead = true;
     if (overlap(it, G.player)) {
       it.dead = true;
       if (G.player.power) { G.score += 500; popup('+500', '#ff7ad9', it.x, it.y); }
-      else { setPower(true); Sound.sfx('power'); popup('강화!', '#ff7ad9', it.x, it.y); spawnSparkle(it.x + it.w / 2, it.y + it.h / 2, '#ff7ad9'); }
+      else { G.player.power = true; Sound.sfx('power'); popup('강화!', '#ff7ad9', it.x, it.y); spawnSparkle(it.x + it.w / 2, it.y + it.h / 2, '#ff7ad9'); }
     }
-    if (it.y > ROWS * TILE + 24) it.dead = true;
   }
   G.items = G.items.filter(it => !it.dead);
 }
@@ -662,7 +659,9 @@ function updateProjectiles(dt) {
   const lv = G.level;
   for (const a of G.projectiles) {
     a.t += dt * 1000; a.x += a.vx * dt;
-    if (solidAt(lv, Math.floor(a.x / TILE), Math.floor(a.y / TILE))) a.dead = true;
+    const hx = Math.floor((a.vx > 0 ? a.x + a.w : a.x) / TILE), hy = Math.floor((a.y + a.h / 2) / TILE);
+    if (solidAt(lv, hx, hy)) { hitBox(hx, hy); a.dead = true; } // 돌도끼로 맞혀도 상자가 열린다
+    else if (solidAt(lv, Math.floor(a.x / TILE), Math.floor(a.y / TILE))) a.dead = true;
     if (a.t > AXE_LIFE_MS) a.dead = true;
     for (const e of G.enemies) {
       if (e.alive && overlap(a, e)) { e.alive = false; a.dead = true; G.score += ENEMY_SCORE; Sound.sfx('stomp'); popup('+100', '#ffd84a', e.x, e.y); }
@@ -692,7 +691,7 @@ function triggerGoal() {
   G.finalClear = G.stage >= STAGE_DEFS.length - 1;
   Sound.sfx(G.finalClear ? 'clear' : 'goal');
   $('#stageTitle').textContent = G.finalClear ? 'ALL CLEAR!' : `STAGE ${G.stage + 1} CLEAR!`;
-  $('#stageBonus').textContent = `남은 시간 보너스 +${bonus} (남은 시간 ${secs}초)`;
+  $('#stageBonus').textContent = `남은 시간 보너스 +${bonus} (해 지기까지 ${secs}초 남음)`;
   if (G.finalClear) {
     $('#stageNext').textContent = '동굴 소년이 마지막 화산까지 무사히 도착했습니다!';
     $('#btnNext').textContent = '결과 보기';
@@ -1070,11 +1069,17 @@ function drawPtero(e) { // 익룡: 날갯짓 애니메이션
   ctx.fillStyle = '#e8b23a'; ctx.fillRect(e.x + (dir > 0 ? e.w * 0.66 : e.w * 0.06), e.y + e.h * 0.38, e.w * 0.24, 3); // 부리
   ctx.fillStyle = '#1a1410'; ctx.fillRect(e.x + (dir > 0 ? e.w * 0.5 : e.w * 0.38), e.y + e.h * 0.28, 2.4, 2.4);
 }
-function drawItem(it) { // 강화 부적(부싯돌): 회전하는 광택
-  const spin = Math.abs(Math.sin(performance.now() / 220));
-  ctx.fillStyle = '#c1502e'; ctx.fillRect(it.x, it.y, it.w, it.h);
-  ctx.fillStyle = '#8a7256'; ctx.fillRect(it.x + 1, it.y + 1, it.w - 2, 2);
-  ctx.fillStyle = '#ffd84a'; ctx.fillRect(it.x + 3, it.y + 3, (it.w - 6) * Math.max(0.25, spin), it.h - 6);
+function drawFeather(x, y, len, dirX) { // 깃털: 줄기 + 끝이 뾰족한 날
+  ctx.fillStyle = '#f2ead2'; ctx.beginPath(); ctx.ellipse(x + dirX * len * 0.3, y - len * 0.55, len * 0.2, len * 0.55, dirX * 0.35, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#3f8a5a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dirX * len * 0.5, y - len * 1.05); ctx.stroke();
+}
+function drawItem(it) { // 깃털 머리띠: 둥실 떠 있다가 5초 뒤 사라진다(마지막 1초는 깜박임)
+  if (it.t > ITEM_LIFE_MS - 1000 && Math.floor(it.t / 90) % 2 === 0) return;
+  const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+  ctx.fillStyle = 'rgba(255,216,74,.28)'; ctx.beginPath(); ctx.arc(cx, cy, it.w * 0.75, 0, 7); ctx.fill();
+  ctx.fillStyle = '#c1502e'; ctx.fillRect(it.x, cy + 1, it.w, 3); // 띠
+  ctx.fillStyle = '#ffd84a'; ctx.fillRect(it.x + 2, cy + 1, it.w - 4, 1);
+  drawFeather(cx, cy + 1, 10, 1);
 }
 function drawAxe(a) {
   ctx.save(); ctx.translate(a.x + a.w / 2, a.y + a.h / 2); ctx.rotate(performance.now() / 60);
@@ -1111,23 +1116,39 @@ function drawPlayer() {
   ctx.fillStyle = '#3b2a1e'; ctx.fillRect(cx - w * 0.36, y0, w * 0.72, h * 0.11); // 머리카락
   ctx.fillRect(cx + (p.facing > 0 ? w * 0.32 : -w * 0.36), y0 + h * 0.05, w * 0.16, h * 0.1); // 옆머리 삐침
   ctx.fillStyle = hurt ? '#fff' : '#1a1410'; ctx.fillRect(cx + p.facing * w * 0.12, y0 + h * 0.16, w * 0.09, w * 0.09); // 눈
-  if (p.power) { // 강화 상태: 머리띠 + 돌도끼
+  if (p.power) { // 강화 상태: 깃털 머리띠 + 돌도끼 + 방어막 1회
     ctx.fillStyle = '#c1502e'; ctx.fillRect(cx - w * 0.36, y0 + h * 0.07, w * 0.72, h * 0.05);
+    drawFeather(cx - p.facing * w * 0.3, y0 + h * 0.08, 9, -p.facing);
     const hx = cx + p.facing * w * 0.5, hy = bodyY + bodyH * 0.3;
     ctx.fillStyle = '#8a7256'; ctx.fillRect(hx, hy, p.facing * w * 0.5, h * 0.05);
     ctx.fillStyle = '#c8c8d0';
     ctx.beginPath(); ctx.moveTo(hx + p.facing * w * 0.5, hy - h * 0.06); ctx.lineTo(hx + p.facing * w * 0.78, hy + h * 0.025); ctx.lineTo(hx + p.facing * w * 0.5, hy + h * 0.11); ctx.fill();
+    ctx.strokeStyle = 'rgba(143,214,255,.85)'; ctx.fillStyle = 'rgba(143,214,255,.16)'; ctx.lineWidth = 1; // 방어막
+    ctx.beginPath(); ctx.ellipse(cx, p.y + p.h / 2, p.w * 0.85, p.h * 0.62, 0, 0, 7); ctx.fill(); ctx.stroke();
   }
 }
 function drawHUD() {
-  ctx.fillStyle = 'rgba(6,7,16,.55)'; ctx.fillRect(0, 0, VIEW_W, 16);
+  ctx.fillStyle = 'rgba(6,7,16,.6)'; ctx.fillRect(0, 0, VIEW_W, 24);
   ctx.font = '7px Galmuri11, monospace'; ctx.textBaseline = 'top'; ctx.fillStyle = '#eef0ff';
-  ctx.textAlign = 'left'; ctx.fillText(`SCORE ${pad6(G.score)}`, 3, 1);
-  ctx.fillText(`STAGE ${G.stage + 1}`, 3, 9); // 캔버스 HUD는 작은 글씨라 한글 대신 숫자만(이름은 스테이지 클리어 화면에 표시)
-  ctx.textAlign = 'right';
-  const secs = Math.max(0, Math.ceil(G.time / 1000));
-  ctx.fillStyle = secs <= 10 ? '#e8455a' : '#eef0ff'; ctx.fillText(`TIME ${secs}`, VIEW_W - 3, 1);
-  ctx.fillStyle = '#eef0ff'; ctx.fillText(`♥×${Math.max(0, G.lives)}  FRUIT×${String(G.fruit).padStart(2, '0')}`, VIEW_W - 3, 9);
+  ctx.textAlign = 'left'; ctx.fillText(`SCORE ${pad6(G.score)}`, 3, 1); // 캔버스 HUD 윗줄은 작은 글씨라 한글 대신 숫자만
+  ctx.textAlign = 'center'; ctx.fillText(`STAGE ${G.stage + 1}`, VIEW_W / 2, 1);
+  ctx.textAlign = 'right'; ctx.fillText(`♥×${Math.max(0, G.lives)}`, VIEW_W - 3, 1);
+  ctx.font = '9px Galmuri11, monospace'; ctx.textAlign = 'left';
+  // 해 이동 게이지: 해가 왼쪽에서 오른쪽 지평선으로 지기 전까지가 제한 시간(숫자 카운트다운 없음)
+  const total = STAGE_DEFS[G.stage].time * 1000, f = clamp(1 - G.time / total, 0, 1), late = G.time <= 10000;
+  ctx.fillStyle = '#eef0ff'; ctx.fillText('해 지기 전까지', 3, 11);
+  const sx = 70, sw = 70, sy = 15;
+  const sky = ctx.createLinearGradient(sx, 0, sx + sw, 0); sky.addColorStop(0, '#8fd3ff'); sky.addColorStop(0.7, '#ffb36b'); sky.addColorStop(1, '#7a2b1f');
+  ctx.fillStyle = sky; ctx.fillRect(sx, sy - 2, sw, 5);
+  ctx.fillStyle = '#2a1f14'; ctx.fillRect(sx, sy + 1, sw, 2); // 지평선
+  ctx.fillStyle = late ? '#ff6a4a' : '#ffd84a'; ctx.beginPath(); ctx.arc(sx + f * sw, sy - 1 + f * 2, 3.2, 0, 7); ctx.fill();
+  // 열매 바구니 게이지(0~FRUIT_FOR_1UP, 가득 차면 1UP)
+  ctx.fillStyle = '#eef0ff'; ctx.fillText('열매 바구니', 150, 11);
+  const bx = 205, bw = 58, by = 13;
+  ctx.fillStyle = '#2a1f14'; ctx.fillRect(bx, by, bw, 6);
+  ctx.fillStyle = '#e8654a'; ctx.fillRect(bx, by, bw * clamp(G.fruit / FRUIT_FOR_1UP, 0, 1), 6);
+  ctx.strokeStyle = '#a08865'; ctx.lineWidth = 1; ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, 7);
+  ctx.font = '7px Galmuri11, monospace'; ctx.fillStyle = '#eef0ff'; ctx.fillText(`${G.fruit}/${FRUIT_FOR_1UP}`, bx + bw + 3, 13);
 }
 function draw() {
   ctx.setTransform(Z * DPR, 0, 0, Z * DPR, 0, 0);

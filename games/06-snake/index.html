@@ -4,23 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>꼬리 긴 뱀 | 추억의 오락실</title>
-<meta name="description" content="그 시절 도스 화면 뱀 게임을 브라우저에서. 숫자를 차례로 먹고 길어지며, 판마다 다른 미로를 헤쳐나갑니다.">
+<meta name="description" content="숫자를 먹고 길어지는 그 시절 뱀 게임. 숫자를 차례로 먹고 길어지며, 판마다 다른 미로를 헤쳐나갑니다.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="꼬리 긴 뱀 | 추억의 오락실">
-<meta property="og:description" content="숫자 1부터 9까지 먹으면 다음 판. 판마다 다른 벽, 목숨은 5개. 1인·2인(한 키보드) 모두 지원.">
+<meta property="og:description" content="숫자 1부터 9까지 먹으면 다음 판. 판마다 다른 벽, 목숨은 4개. 1인·2인(한 키보드) 모두 지원.">
 <meta property="og:url" content="https://heiscool4u.github.io/retro-arcade/games/06-snake/">
 <meta property="og:image" content="https://heiscool4u.github.io/retro-arcade/games/06-snake/og.png">
-<meta name="theme-color" content="#050b1c">
+<meta name="theme-color" content="#0f1f14">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
 <style>
 :root{
-  --bg:#050b1c; --bezel:#0d1a3d; --line:#1f3d78; --ink:#eaf1ff; --dim:#7f97c4;
+  --bg:#0f1f14; --bezel:#16301e; --line:#2f6b45; --ink:#eaf1ff; --dim:#7f97c4;
   --amber:#ffb020; --lime:#3ee66a; --magenta:#ff4fd8; --red:#ff4757;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
 body{
-  background:radial-gradient(ellipse at 50% 0%,#0c1c4a 0%,var(--bg) 62%) fixed,var(--bg);
+  background:radial-gradient(ellipse at 50% 0%,#1a3a24 0%,var(--bg) 62%) fixed,var(--bg);
   color:var(--ink);font-family:Galmuri11,monospace;word-break:keep-all;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
 }
@@ -184,7 +184,7 @@ body.touch .help{display:none}
 const COLS = 24, ROWS = 16;               // 안쪽 칸: x 1~22, y 1~14 (테두리는 항상 벽)
 const IX0 = 1, IX1 = COLS - 2, IY0 = 1, IY1 = ROWS - 2;
 const CX = 12, CY = 8;
-const LIVES = 5, FOOD_MAX = 9;
+const LIVES = 4, FOOD_MAX = 9;
 const SPD_MIN = 1, SPD_MAX = 10;
 const SAFE = { x0: 1, x1: 6, y0: 7, y1: 11 }; // 스폰 근처는 항상 비워 둔다
 const P1_ROW = 8, P2_ROW = 10, SPAWN_X = 5;
@@ -562,7 +562,7 @@ function hideOverlay() { ov.classList.add('hidden'); }
 function showReady(title, sub) { $('#readyTitle').textContent = title; $('#readySub').textContent = sub; showScreen('scrReady'); }
 
 const MODE_DESC = {
-  solo: '혼자서 도전합니다. 목숨은 5개, 숫자 9까지 다 먹으면 다음 레벨로 넘어갑니다.',
+  solo: '혼자서 도전합니다. 목숨은 4개, 숫자 9까지 다 먹으면 다음 레벨로 넘어갑니다.',
   duel: '한 키보드로 둘이 대결! 1P는 방향키, 2P는 WASD. 벽이나 서로의 몸에 부딪히면 탈락, 점수가 높은 쪽이 승리합니다.',
 };
 const TG_LABEL = { bgm: '음악', sfx: '효과음' };
@@ -706,8 +706,8 @@ function drawBorder() {
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = '#02040c'; ctx.fillRect(0, 0, COLS * C, ROWS * C);
-  ctx.fillStyle = 'rgba(255,255,255,.03)';
+  ctx.fillStyle = '#0f1f14'; ctx.fillRect(0, 0, COLS * C, ROWS * C);
+  ctx.fillStyle = 'rgba(190,255,200,.06)';
   for (let x = 1; x < COLS; x++) ctx.fillRect(x * C, 0, 1, ROWS * C);
   for (let y = 1; y < ROWS; y++) ctx.fillRect(0, y * C, COLS * C, 1);
   drawBorder();

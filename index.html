@@ -146,6 +146,7 @@ textarea{width:100%;box-sizing:border-box;min-height:110px;border:2px solid var(
 .arcade{margin-top:34px;display:flex;flex-direction:column;gap:12px}
 .arcade h2{font-size:26px}
 .arcade p{margin:0;color:var(--muted)}
+.arcade .note{font-size:13px;line-height:1.5;margin-top:6px}
 .games{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .game{display:flex;flex-direction:column;background:var(--surface);border:2px solid var(--line);border-radius:18px;overflow:hidden;color:var(--ink);text-decoration:none}
 .game img{display:block;width:100%;aspect-ratio:1200/630;object-fit:cover;background:var(--line)}
@@ -570,7 +571,8 @@ function home(){
   const games = GAMES.map(([dir, name, desc]) => `<a class="game" href="games/${dir}/index.html" data-g="${dir}">
       <img src="games/${dir}/og.png" alt="" loading="lazy"><span><b>${name}</b><small>${desc}</small></span></a>`).join('');
   const arcade = `<section class="arcade"><h2>추억의 오락실</h2>
-    <p>언제든 한 판! 키보드도 되고 화면 터치도 돼요.</p><div class="games">${games}</div></section>`;
+    <p>언제든 한 판! 키보드도 되고 화면 터치도 돼요.</p><div class="games">${games}</div>
+    <p class="note">추억의 오락실의 게임들은 고전 게임 장르에서 영감을 받아 새로 만든 작품이며, 특정 게임이나 회사와 관련이 없습니다.<br>게임 글꼴: Galmuri (Lee Minseo, SIL OFL 1.1)</p></section>`;
 
   if (S.view === 'arcade') return arcade;
   if (S.view === 'board') return boardHTML();

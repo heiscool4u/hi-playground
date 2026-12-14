@@ -7,7 +7,7 @@
 <meta name="description" content="받침대로 공을 튕겨 벽돌을 깨는 그 시절 오락실 게임. PC 키보드와 모바일 터치 모두 지원합니다.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="벽돌 깨기 | 추억의 오락실">
-<meta property="og:description" content="캡슐 효과와 직접 설계한 18개 스테이지로 즐기는 벽돌 깨기. PC·모바일 모두 됩니다.">
+<meta property="og:description" content="열매 효과와 직접 설계한 18개 스테이지로 즐기는 벽돌 깨기. PC·모바일 모두 됩니다.">
 <meta property="og:url" content="https://heiscool4u.github.io/retro-arcade/games/04-brick-break/">
 <meta property="og:image" content="https://heiscool4u.github.io/retro-arcade/games/04-brick-break/og.png">
 <meta name="theme-color" content="#0a0c18">
@@ -140,13 +140,14 @@ const BRICK_TOP = CEIL_Y + 0.06;
 const PADDLE_H = 0.42, PADDLE_Y = HU - 2.4;
 const PADDLE_BASE_W = 2.2, PADDLE_WIDE_W = 3.4, PADDLE_SPEED = 10.5; // 유닛/초
 const BALL_R = 0.2;
-const CAPSULE_W = 1.05, CAPSULE_H = 0.6, CAPSULE_SPEED = 3.8;
+const FRUIT_D = 0.7, FRUIT_SPEED = 3.8;  // 열매 지름(유닛), 낙하 속도
 const LASER_SPEED = 11, LASER_COOLDOWN = 260;
 const DROP_CHANCE = 0.24;
 const LIVES_START = 3;
 const MIN_CELL = Math.min(BRICK_W, BRICK_H);
 
 const BRICK_COLOR = { r: '#e8455a', o: '#f59a2a', y: '#f2d13a', g: '#4acb5a', b: '#3d6ff2', p: '#ae50e2' };
+const STONE_COLOR = '#b5ad9e', IRON_COLOR = '#7a8290';
 const SCORE_MAP = { r: 70, o: 60, y: 50, g: 40, b: 30, p: 20 };
 const DIFF_MULT = { E: 0.8, N: 1, H: 1.28 };
 const DIFF_LABEL = { E: '쉬움', N: '보통', H: '어려움' };
@@ -160,46 +161,46 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pad6 = n => String(Math.max(0, n | 0)).padStart(6, '0');
 
 // ================= 스테이지(직접 설계, 18판) =================
-// . 빈칸  r/o/y/g/b/p 색깔 벽돌(위 SCORE_MAP 점수)  s 은색(여러 번 타격)  x 금색(파괴 불가)
+// . 빈칸  r/o/y/g/b/p 색깔 벽돌(위 SCORE_MAP 점수)  s 돌 벽돌(여러 번 타격)  x 쇠 기둥(파괴 불가)
 const STAGES = [
   ['ooooooooooo','yyyyyyyyyyy','ggggggggggg','bbbbbbbbbbb'],                                   // 1 줄무늬
   ['ybybybybyby','bybybybybyb','ybybybybyby','bybybybybyb','ybybybybyby'],                     // 2 체크판
   ['.....o.....','....ooo....','...ooooo...','..ooooooo..','.ooooooooo.','ooooooooooo'],        // 3 피라미드
   ['....ggg....','....ggg....','....ggg....','ggggggggggg','....ggg....','....ggg....','....ggg....'], // 4 십자가
   ['.....p.....','....ppp....','...ppppp...','..pppsppp..','...ppppp...','....ppp....','.....p.....'], // 5 다이아몬드
-  ['xxxxxxxxxxx','xbbbbbbbbbx','xbbbbbbbbbx','xbbbbbbbbbx','xbbbbbbbbbx','xbbbbbbbbbx','xxxxxxxxxxx'],   // 6 황금 테두리
+  ['xxxxxxxxxxx','xbbbbbbbbbx','xbbbbbbbbbx','xbbbbbbbbbx','xbbbbbbbbbx','xbbbbbbbbbx','xxxxxxxxxxx'],   // 6 쇠 테두리
   ['yyy........','.yyy.......','..ooo......','...yyy.....','....ooo....','.....yyy...','......ooo..','.......yyy.'], // 7 계단
   ['.rrrrrrrrr.','..rrrrrrr..','...rrrrr...','....rxr....','...rrrrr...','..rrrrrrr..','.rrrrrrrrr.'], // 8 모래시계
   ['bbb........','..ppp......','....bbb....','......ppp..','....bbb....','..ppp......','bbb........','..ppp......'], // 9 지그재그
   ['s.s.s.s.s.s','rrrrrrrrrrr','rr.rr.rr.rr','rrrrrrrrrrr','rrrrr.rrrrr','rrrrrrrrrrr'],        // 10 성
   ['ggggg......','.ggggg.....','..ggggg....','...ggggg...','....ggggg..','.....ggggg.','....ggggg..','...ggggg...'], // 11 물결
-  ['oxoooxoooxo','oooxoooxooo','oxoooxoooxo','oooxoooxooo','oxoooxoooxo','oooxoooxooo','oxoooxoooxo'], // 12 폭탄지대
+  ['oxoooxoooxo','oooxoooxooo','oxoooxoooxo','oooxoooxooo','oxoooxoooxo','oooxoooxooo','oxoooxoooxo'], // 12 기둥밭
   ['yyysyyysyyy','syyysyyysyy','yyysyyysyyy','syyysyyysyy','yyysyyysyyy','syyysyyysyy'],        // 13 사슬
   ['p.........g','pp.......gg','ppp.....ggg','pppp...gggg','ppppp.ggggg'],                     // 14 쐐기
-  ['xxxxxxxxxxx','xsssssssssx','xs.rrrrr.sx','xs.rrrrr.sx','xs.rrrrr.sx','xsssssssssx','xxxxxxxxxxx'], // 15 황금 금고
+  ['xxxxxxxxxxx','xsssssssssx','xs.rrrrr.sx','xs.rrrrr.sx','xs.rrrrr.sx','xsssssssssx','xxxxxxxxxxx'], // 15 쇠 금고
   ['yyyy.......','.yyyy......','..yyyy.....','...yyyy....','....yyyy...','.....yyyy..','......yyyy.','.......yyyy'], // 16 번개
   ['bb.bbbbbbbb','...........','bbbbbbbb.bb','...........','bb.bbbbbbbb','...........','bbbbbbbb.bb','...........','bbbbb.bbbbb'], // 17 미로
   ['xxxxxxxxxxx','rrrrrrrrrrr','sssssssssss','ooooooooooo','y.y.y.y.y.y','ggggggggggg','bbbbbbbbbbb','ppppppppppp','xsxsxsxsxsx'], // 18 최종
 ];
 
-function silverHits(stage) { return clamp(2 + Math.floor((stage - 1) / 4), 2, 5); }
+function stoneHits(stage) { return clamp(2 + Math.floor((stage - 1) / 4), 2, 5); }
 function baseSpeed(stage) {
   const s = Math.min(stage, 24);
   return (6.2 + 0.28 * (s - 1)) * DIFF_MULT[G.diff];
 }
 function capSpeed(stage) { return baseSpeed(stage) * 1.7; }
 
-// ================= 캡슐(효과는 한 번에 하나) =================
+// ================= 열매(효과는 한 번에 하나) =================
 const CAPS = {
-  wide:  { label: '넓', color: '#3d6ff2', text: '받침대 확장!' },
-  slow:  { label: '느', color: '#35d6ea', text: '공 감속!' },
-  catch: { label: '잡', color: '#4acb5a', text: '볼 캐치!' },
-  laser: { label: '레', color: '#e8455a', text: '레이저 장착!' },
-  multi: { label: '분', color: '#ae50e2', text: '3-WAY 분열!' },
-  life:  { label: '생', color: '#ff7ad9', text: '1UP!' },
-  exit:  { label: '출', color: '#ffd84a', text: '출구 등장!' },
+  wide:  { label: '넓', color: '#f6d6ad', text: '받침대 확장!' },
+  slow:  { label: '느', color: '#8ecae6', text: '공 감속!' },
+  catch: { label: '잡', color: '#c9b6e4', text: '공 붙잡기!' },
+  laser: { label: '물', color: '#f28482', text: '물방울 발사!' },
+  multi: { label: '분', color: '#9cc5a1', text: '3갈래 분열!' },
+  life:  { label: '생', color: '#ffb3c6', text: '생명 +1!' },
+  bomb:  { label: '폭', color: '#ffd166', text: '폭탄 공!' },
 };
-const CAPS_WEIGHT = [['wide',18],['slow',18],['catch',18],['laser',16],['multi',13],['life',7],['exit',7]];
+const CAPS_WEIGHT = [['wide',18],['slow',18],['catch',18],['laser',16],['multi',13],['life',7],['bomb',7]];
 function pickCapsuleType() {
   const total = CAPS_WEIGHT.reduce((s, [, w]) => s + w, 0);
   let r = Math.random() * total;
@@ -287,8 +288,9 @@ const SFX = {
   wall:    (s, t) => s.note(320, t, 0.04, 'square', 0.035),
   paddle:  (s, t) => s.note(220, t, 0.06, 'triangle', 0.09, null, 340),
   brick:   (s, t) => s.note(660, t, 0.05, 'square', 0.05, null, 440),
-  silver:  (s, t) => s.note(180, t, 0.05, 'square', 0.05),
-  goldhit: (s, t) => s.note(90, t, 0.06, 'sine', 0.06),
+  stone:   (s, t) => s.note(180, t, 0.05, 'square', 0.05),
+  irontap: (s, t) => s.note(90, t, 0.06, 'sine', 0.06),
+  bomb:    (s, t) => s.note(220, t, 0.22, 'sawtooth', 0.07, null, 50),
   capsule: (s, t) => s.seq([523, 784, 1047], t, 0.05),
   laser:   (s, t) => s.note(900, t, 0.05, 'sawtooth', 0.04, null, 1600),
   miss:    (s, t) => s.seq([392, 330, 262], t, 0.11, 'square', 0.06),
@@ -305,7 +307,7 @@ const SFX = {
 const G = {
   state: 'title', diff: settings.diff, stage: 1, score: 0, lives: LIVES_START, best: 0, time: 0,
   paddle: { x: WU / 2, w: PADDLE_BASE_W }, balls: [], bricks: null, bricksLeft: 0,
-  capsules: [], lasers: [], power: { type: null }, exitDoor: null, particles: [],
+  capsules: [], lasers: [], power: { type: null }, particles: [],
   laserCd: 0, speedRampAcc: 0, popups: [], rank: -1, overShown: false, curtainT: 0,
 };
 
@@ -328,33 +330,33 @@ function spawnParticles(cx, cy, color, n) {
 function breakBrick(c, r) {
   const b = G.bricks[r][c];
   if (!b || !b.alive) return;
-  if (b.type === 'x') { Sound.sfx('goldhit'); return; }
+  if (b.type === 'x') { Sound.sfx('irontap'); return; }
   b.hp--;
-  if (b.type === 's') b.flashT = performance.now(); // 은색은 맞을 때마다 반짝인다
+  if (b.type === 's') b.flashT = performance.now(); // 돌 벽돌은 맞을 때마다 반짝인다
   if (b.hp <= 0) {
     b.alive = false; G.bricksLeft--;
     addScore(b.score);
-    Sound.sfx(b.type === 's' ? 'silver' : 'brick');
+    Sound.sfx(b.type === 's' ? 'stone' : 'brick');
     const cx = FIELD_X0 + (c + 0.5) * BRICK_W, cy = BRICK_TOP + (r + 0.5) * BRICK_H;
-    spawnParticles(cx, cy, b.type === 's' ? '#c3c9ee' : BRICK_COLOR[b.type], 10);
+    spawnParticles(cx, cy, b.type === 's' ? STONE_COLOR : BRICK_COLOR[b.type], 10);
     maybeDropCapsule(c, r);
   } else {
-    Sound.sfx('silver');
+    Sound.sfx('stone');
   }
 }
 function maybeDropCapsule(c, r) {
-  if (G.balls.length > 1) return; // 분열 중엔 캡슐이 나오지 않는다
+  if (G.balls.length > 1) return; // 분열 중엔 열매가 나오지 않는다
   if (Math.random() >= DROP_CHANCE) return;
   G.capsules.push({ x: FIELD_X0 + (c + 0.5) * BRICK_W, y: BRICK_TOP + (r + 0.5) * BRICK_H, type: pickCapsuleType() });
 }
 
-// ================= 캡슐/파워 =================
-// 넓게·붙잡기·레이저는 원작처럼 다른 캡슐을 받거나 목숨을 잃을 때까지 유지된다(시간 제한 없음).
+// ================= 열매/파워 =================
+// 넓게·붙잡기·물방울 발사·폭탄 공은 다른 열매를 받거나 목숨을 잃을 때까지 유지된다(시간 제한 없음). 폭탄 공은 한 번 터지면 사라진다.
 // 느리게는 받는 순간 공 속도만 한 번 깎고, 그 뒤로는 평소처럼(시간·타격) 다시 빨라진다.
 function applyPower(type) {
   const cap = CAPS[type];
   popup(cap.text, cap.color);
-  if (type === 'wide' || type === 'catch' || type === 'laser') {
+  if (type === 'wide' || type === 'catch' || type === 'laser' || type === 'bomb') {
     const wasCatch = G.power.type === 'catch';
     G.power = { type };
     G.paddle.w = type === 'wide' ? PADDLE_WIDE_W : PADDLE_BASE_W;
@@ -366,8 +368,6 @@ function applyPower(type) {
   } else if (type === 'life') {
     G.lives = Math.min(9, G.lives + 1);
     Sound.sfx('life');
-  } else if (type === 'exit') {
-    openExitDoor();
   }
 }
 function clearPower() {
@@ -376,7 +376,18 @@ function clearPower() {
   G.paddle.w = PADDLE_BASE_W;
   if (had === 'catch') G.balls.forEach(b => { if (b.stuck) launchBall(b); });
 }
-function openExitDoor() { G.exitDoor = { x0: WU / 2 - 1, x1: WU / 2 + 1, t: 0 }; }
+// 폭탄 공: 다음 한 번 벽돌을 맞히면 그 칸 둘레 3x3의 벽돌을 깬다(쇠 기둥은 제외)
+function detonate(c, r) {
+  clearPower();
+  Sound.sfx('bomb');
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    const b = brickAt(c + dc, r + dr);
+    if (!b || !b.alive || b.type === 'x') continue;
+    b.hp = 1;
+    breakBrick(c + dc, r + dr);
+  }
+  spawnParticles(FIELD_X0 + (c + 0.5) * BRICK_W, BRICK_TOP + (r + 0.5) * BRICK_H, '#ffd166', 18);
+}
 function splitBalls() {
   if (G.balls.length > 1 || !G.balls.length) return;
   const b = G.balls[0];
@@ -391,7 +402,7 @@ function splitBalls() {
 
 // ================= 공 =================
 function makeStuckBall() {
-  return { x: G.paddle.x, y: PADDLE_Y - PADDLE_H / 2 - BALL_R, r: BALL_R, dx: 0, dy: -1, speed: baseSpeed(G.stage), stuck: true, off: 0, dead: false, exit: false, trail: [] };
+  return { x: G.paddle.x, y: PADDLE_Y - PADDLE_H / 2 - BALL_R, r: BALL_R, dx: 0, dy: -1, speed: baseSpeed(G.stage), stuck: true, off: 0, dead: false, trail: [] };
 }
 function launchBall(ball) {
   ball.stuck = false;
@@ -409,9 +420,8 @@ function bumpSpeed(ball) { ball.speed = Math.min(ball.speed * 1.012, capSpeed(G.
 
 function stepBallSub(ball, dist) {
   const nx = ball.x + ball.dx * dist, ny = ball.y + ball.dy * dist;
-  // 천장 / 출구
+  // 천장
   if (ny - ball.r <= CEIL_Y && ball.dy < 0) {
-    if (G.exitDoor && nx >= G.exitDoor.x0 && nx <= G.exitDoor.x1) { ball.exit = true; return; }
     ball.y = CEIL_Y + ball.r; ball.x = nx; ball.dy = -ball.dy; bumpSpeed(ball); Sound.sfx('wall'); return;
   }
   // 좌우 벽
@@ -424,7 +434,7 @@ function stepBallSub(ball, dist) {
     const flipX = Math.abs(hit.dx) > Math.abs(hit.dy) || (hit.dx === 0 && hit.dy === 0 && Math.abs(ball.dx) > Math.abs(ball.dy));
     if (flipX) { ball.x = ball.dx > 0 ? hit.bx0 - ball.r : hit.bx1 + ball.r; ball.dx = -ball.dx; }
     else { ball.y = ball.dy > 0 ? hit.by0 - ball.r : hit.by1 + ball.r; ball.dy = -ball.dy; }
-    breakBrick(hit.c, hit.r);
+    if (G.power.type === 'bomb') detonate(hit.c, hit.r); else breakBrick(hit.c, hit.r);
     bumpSpeed(ball);
     return;
   }
@@ -464,7 +474,7 @@ function moveBall(ball, dtMs) {
   let remain = ball.speed * (dtMs / 1000);
   const maxStep = MIN_CELL * 0.5;
   let guard = 0;
-  while (remain > 1e-6 && !ball.dead && !ball.exit && guard++ < 200) {
+  while (remain > 1e-6 && !ball.dead && guard++ < 200) {
     const step = Math.min(remain, maxStep);
     stepBallSub(ball, step);
     remain -= step;
@@ -479,12 +489,11 @@ function updateBalls(dt) {
     moveBall(ball, dt);
     if (!ball.dead && ball.y - ball.r > HU) ball.dead = true;
   });
-  if (G.balls.some(b => b.exit)) { stageClear(true); return; }
   G.balls = G.balls.filter(b => !b.dead);
   if (G.balls.length === 0) loseLife();
 }
 
-// ================= 레이저 =================
+// ================= 물방울 발사 =================
 function shootLaser() {
   if (G.laserCd > 0) return;
   G.laserCd = LASER_COOLDOWN;
@@ -508,14 +517,14 @@ function updateLasers(dt) {
   });
 }
 
-// ================= 캡슐 낙하 =================
+// ================= 열매 낙하 =================
 function updateCapsules(dt) {
-  const dy = CAPSULE_SPEED * (dt / 1000);
+  const dy = FRUIT_SPEED * (dt / 1000);
   G.capsules = G.capsules.filter(cp => {
     cp.y += dy;
-    if (cp.y - CAPSULE_H / 2 > PADDLE_Y + PADDLE_H) return false;
-    if (cp.y + CAPSULE_H / 2 >= PADDLE_Y - PADDLE_H / 2 &&
-        cp.x >= G.paddle.x - G.paddle.w / 2 - CAPSULE_W / 2 && cp.x <= G.paddle.x + G.paddle.w / 2 + CAPSULE_W / 2) {
+    if (cp.y - FRUIT_D / 2 > PADDLE_Y + PADDLE_H) return false;
+    if (cp.y + FRUIT_D / 2 >= PADDLE_Y - PADDLE_H / 2 &&
+        cp.x >= G.paddle.x - G.paddle.w / 2 - FRUIT_D / 2 && cp.x <= G.paddle.x + G.paddle.w / 2 + FRUIT_D / 2) {
       Sound.sfx('capsule');
       applyPower(cp.type);
       return false;
@@ -542,11 +551,11 @@ function updatePopups(dt) { G.popups.forEach(p => p.t += dt); G.popups = G.popup
 // ================= 진행 =================
 function setupStage(keepPower) {
   const idx = (G.stage - 1) % STAGES.length;
-  const sh = silverHits(G.stage);
+  const sh = stoneHits(G.stage);
   G.bricks = STAGES[idx].map(row => [...row].map(ch => ch === '.' ? null : makeBrick(ch, sh)));
   G.bricksLeft = 0;
   G.bricks.forEach(row => row.forEach(b => { if (b && b.type !== 'x') G.bricksLeft++; }));
-  G.capsules = []; G.lasers = []; G.exitDoor = null; G.particles = [];
+  G.capsules = []; G.lasers = []; G.particles = [];
   if (!keepPower) G.power = { type: null };
   G.paddle = { x: WU / 2, w: G.power.type === 'wide' ? PADDLE_WIDE_W : PADDLE_BASE_W };
   G.laserCd = 0; G.speedRampAcc = 0;
@@ -571,21 +580,21 @@ function loseLife() {
   G.capsules = []; G.lasers = [];
   G.balls = [makeStuckBall()];
 }
-function stageClear(viaExit) {
+function stageClear() {
   if (G.state !== 'playing') return;
   G.state = 'stageclear';
-  const bonus = (viaExit ? 300 : 150) + 30 * G.stage;
+  const bonus = 150 + 30 * G.stage;
   addScore(bonus);
   Sound.bgmStop(); Sound.sfx('stage');
   $('#stageTitle').textContent = `STAGE ${G.stage} CLEAR!`;
-  $('#stageBonus').textContent = (viaExit ? '출구 통과! ' : '') + `클리어 보너스 +${bonus}`;
+  $('#stageBonus').textContent = `클리어 보너스 +${bonus}`;
   $('#stageNext').textContent = '다음 스테이지에서는 공이 조금 더 빨라집니다.';
   showScreen('scrStage');
 }
 function nextStage() {
   if (G.state !== 'stageclear') return;
   G.stage++;
-  setupStage(true); // 넓게·붙잡기·레이저는 스테이지가 바뀌어도 유지(원작 방식)
+  setupStage(true); // 넓게·붙잡기·물방울 발사·폭탄 공은 스테이지가 바뀌어도 유지
   G.state = 'playing';
   hideOverlay();
   Sound.bgmStart(0.1);
@@ -687,7 +696,7 @@ function refreshTitle() {
 }
 function refreshHelp() {
   $('#help').innerHTML = document.body.classList.contains('touch')
-    ? '화면을 눌러 발사 · 좌우로 끌어서 이동 · 캡슐을 받으면 효과 발동'
+    ? '화면을 눌러 발사 · 좌우로 끌어서 이동 · 열매를 받으면 효과 발동'
     : '<kbd>←</kbd> <kbd>→</kbd> 또는 <kbd>A</kbd>/<kbd>D</kbd> 이동 · <kbd>Space</kbd> 발사 · 마우스로도 이동 · <kbd>P</kbd> 일시정지';
 }
 function refreshToggles() {
@@ -806,46 +815,43 @@ function drawWalls() {
   ctx.fillStyle = '#20254a';
   ctx.fillRect(px(0), px(CEIL_Y), px(FIELD_X0), px(HU - CEIL_Y));
   ctx.fillRect(px(FIELD_X1), px(CEIL_Y), px(WU - FIELD_X1), px(HU - CEIL_Y));
-  if (G.exitDoor) {
-    ctx.fillStyle = '#2a2f5c';
-    ctx.fillRect(px(FIELD_X0), px(CEIL_Y - 0.1), px(G.exitDoor.x0 - FIELD_X0), px(0.12));
-    ctx.fillRect(px(G.exitDoor.x1), px(CEIL_Y - 0.1), px(FIELD_X1 - G.exitDoor.x1), px(0.12));
-    const glow = 0.5 + 0.5 * Math.sin(performance.now() / 150);
-    ctx.fillStyle = `rgba(255,216,74,${0.4 + glow * 0.5})`;
-    ctx.fillRect(px(G.exitDoor.x0), px(CEIL_Y - 0.16), px(G.exitDoor.x1 - G.exitDoor.x0), px(0.2));
-  } else {
-    ctx.fillStyle = '#2a2f5c';
-    ctx.fillRect(px(FIELD_X0), px(CEIL_Y - 0.1), px(FIELD_X1 - FIELD_X0), px(0.12));
-  }
+  ctx.fillStyle = '#2a2f5c';
+  ctx.fillRect(px(FIELD_X0), px(CEIL_Y - 0.1), px(FIELD_X1 - FIELD_X0), px(0.12));
 }
 function sparkleMark(cx, cy, s) {
   ctx.fillRect(cx - s, cy - s * 0.16, s * 2, s * 0.32);
   ctx.fillRect(cx - s * 0.16, cy - s, s * 0.32, s * 2);
 }
+// 돌 벽돌의 금: 남은 횟수가 줄수록 하나씩 늘어난다(각 금은 칸 크기 대비 비율 좌표)
+const STONE_CRACKS = [
+  [[0.20, 0.10], [0.42, 0.50], [0.30, 0.90]],
+  [[0.62, 0.10], [0.55, 0.45], [0.78, 0.92]],
+  [[0.05, 0.60], [0.30, 0.55], [0.48, 0.80]],
+  [[0.88, 0.20], [0.72, 0.50], [0.92, 0.70]],
+];
 function drawBrickCell(b, x, y, w, h) {
   if (b.type === 'x') {
-    drawRectBlock(x, y, w, h, '#d9b23a');
-    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-    ctx.strokeStyle = 'rgba(90,60,10,.5)'; ctx.lineWidth = Math.max(1, h * 0.16);
-    for (let i = -h; i < w + h; i += h * 0.9) { ctx.beginPath(); ctx.moveTo(x + i, y + h); ctx.lineTo(x + i + h, y); ctx.stroke(); }
-    // 흐르는 광택
-    const t = ((performance.now() / 900 + (x * 0.017 + y * 0.023)) % 1);
-    const gx = x - w * 0.6 + t * (w * 2.6);
-    const grad = ctx.createLinearGradient(gx, y, gx + w * 0.5, y + h);
-    grad.addColorStop(0, 'rgba(255,255,255,0)');
-    grad.addColorStop(0.5, 'rgba(255,255,240,.6)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = grad; ctx.fillRect(x, y, w, h);
-    ctx.restore();
+    drawRectBlock(x, y, w, h, IRON_COLOR);
+    // 볼트 무늬: 칸 안에 나사 머리 세 개(홈 포함)
+    const rad = Math.max(2, h * 0.17);
+    [0.2, 0.5, 0.8].forEach(fx => {
+      const bx = x + w * fx, by = y + h * 0.5;
+      ctx.fillStyle = mix(IRON_COLOR, -0.45);
+      ctx.beginPath(); ctx.arc(bx, by, rad, 0, 7); ctx.fill();
+      ctx.strokeStyle = mix(IRON_COLOR, 0.55); ctx.lineWidth = Math.max(1, rad * 0.35);
+      ctx.beginPath(); ctx.moveTo(bx - rad * 0.6, by - rad * 0.6); ctx.lineTo(bx + rad * 0.6, by + rad * 0.6); ctx.stroke();
+    });
     return;
   }
   if (b.type === 's') {
     const dmg = 1 - b.hp / b.maxHp;
-    drawRectBlock(x, y, w, h, mix('#c3c9ee', -0.55 * dmg));
-    if (dmg > 0) {
-      ctx.strokeStyle = 'rgba(20,20,40,.5)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x + w * 0.2, y + h * 0.15); ctx.lineTo(x + w * 0.55, y + h * 0.7); ctx.lineTo(x + w * 0.3, y + h * 0.92); ctx.stroke();
-    }
+    drawRectBlock(x, y, w, h, mix(STONE_COLOR, -0.3 * dmg));
+    ctx.strokeStyle = 'rgba(30,25,20,.6)'; ctx.lineWidth = Math.max(1, h * 0.08);
+    STONE_CRACKS.slice(0, b.maxHp - b.hp).forEach(pts => {
+      ctx.beginPath();
+      pts.forEach(([fx, fy], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, x + w * fx, y + h * fy));
+      ctx.stroke();
+    });
     if (b.flashT) {
       const dtf = performance.now() - b.flashT;
       if (dtf < 220) {
@@ -871,28 +877,29 @@ function drawBricks() {
 function drawCapsules() {
   G.capsules.forEach(cp => {
     const info = CAPS[cp.type];
-    const cx = px(cp.x), cy = px(cp.y), w = px(CAPSULE_W), h = px(CAPSULE_H);
-    // 팽이처럼 좌우로 눌렸다 펴지며 도는 느낌(캡슐마다 위상이 달라 제각각 돈다)
-    const spin = Math.cos(performance.now() / 420 + cp.x * 4);
-    const sx = Math.max(0.16, Math.abs(spin));
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(sx, 1);
-    roundRect(-w / 2, -h / 2, w, h, h / 2);
+    const d = px(FRUIT_D);
+    // 떨어지면서 위아래로 흔들린다(열매마다 위상이 달라 제각각 흔들린다)
+    const bob = Math.sin(performance.now() / 160 + cp.x * 4) * d * 0.18;
+    const cx = px(cp.x), cy = px(cp.y) + bob, r = d / 2;
+    // 꼭지와 잎
+    ctx.strokeStyle = '#4b5a3c'; ctx.lineWidth = Math.max(1.5, d * 0.07);
+    ctx.beginPath(); ctx.moveTo(cx, cy - r * 0.9); ctx.lineTo(cx + r * 0.1, cy - r * 1.3); ctx.stroke();
+    ctx.fillStyle = '#7fb069';
+    ctx.beginPath(); ctx.ellipse(cx + r * 0.42, cy - r * 1.18, r * 0.36, r * 0.17, -0.45, 0, 7); ctx.fill();
+    // 열매 몸체
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7);
     ctx.fillStyle = info.color; ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1 / sx; roundRect(-w / 2, -h / 2, w, h, h / 2); ctx.stroke();
-    ctx.restore();
-    if (sx > 0.45) {
-      txt(info.label, cx, cy - h * 0.5, Math.max(13, h * 1.02), '#0a0c18', 'center');
-    } else {
-      ctx.fillStyle = 'rgba(255,255,255,.9)';
-      ctx.fillRect(cx - Math.max(1, C * 0.04), cy - h * 0.42, Math.max(2, C * 0.08), h * 0.84);
-    }
+    ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = Math.max(1, d * 0.05); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.beginPath(); ctx.ellipse(cx - r * 0.42, cy - r * 0.45, r * 0.2, r * 0.12, -0.7, 0, 7); ctx.fill();
+    txt(info.label, cx, cy - d * 0.27, Math.max(13, d * 0.55), '#0a0c18', 'center');
   });
 }
 function drawLasers() {
-  ctx.fillStyle = '#ff6b81';
-  G.lasers.forEach(l => ctx.fillRect(px(l.x) - Math.max(1, C * 0.05), px(l.y) - px(0.35), Math.max(2, C * 0.1), px(0.4)));
+  ctx.fillStyle = CAPS.laser.color;
+  G.lasers.forEach(l => {
+    ctx.beginPath(); ctx.ellipse(px(l.x), px(l.y) - px(0.2), Math.max(2, C * 0.09), px(0.22), 0, 0, 7); ctx.fill();
+  });
 }
 function drawBall(b) {
   const r = px(b.r);
@@ -905,7 +912,7 @@ function drawBall(b) {
   ctx.globalAlpha = 1;
   const x = px(b.x), y = px(b.y);
   const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
-  g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#9fb2ff');
+  g.addColorStop(0, '#ffffff'); g.addColorStop(1, G.power.type === 'bomb' ? CAPS.bomb.color : '#9fb2ff');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
 }
 function drawParticles() {
@@ -922,7 +929,7 @@ function drawPaddle() {
   const w = px(G.paddle.w), h = px(PADDLE_H), r = h / 2;
   const x = px(G.paddle.x) - w / 2, y = px(PADDLE_Y - PADDLE_H / 2), cy = y + h / 2;
   const type = G.power.type;
-  const accent = type === 'laser' ? '#e8455a' : type === 'catch' ? '#4acb5a' : type === 'wide' ? '#35d6ea' : '#7d8ae0';
+  const accent = type && CAPS[type] ? CAPS[type].color : '#7d8ae0';
 
   // 넓게: 양 끝에 날개 장식(먼저 그려서 몸체 밑에 살짝 걸치게)
   if (type === 'wide') {
@@ -938,7 +945,7 @@ function drawPaddle() {
       ctx.strokeStyle = '#4a5196'; ctx.lineWidth = Math.max(1, h * 0.08); ctx.stroke();
     });
   }
-  // 레이저: 양 끝에 포신
+  // 물방울 발사: 양 끝에 포신
   if (type === 'laser') {
     const bw = w * 0.1, bh = h * 1.6;
     [x + w * 0.14, x + w * 0.86 - bw].forEach(bx => {
@@ -1024,7 +1031,7 @@ function update(dt) {
     updateLasers(dt);
     updateBalls(dt);
     updateParticles(dt);
-    if (G.state === 'playing' && G.bricksLeft <= 0) stageClear(false);
+    if (G.state === 'playing' && G.bricksLeft <= 0) stageClear();
   } else if (G.state === 'over') {
     G.curtainT += dt;
   }
