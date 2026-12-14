@@ -2,6 +2,10 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://hiplayground.kr/</loc></url>
   <url><loc>https://hiplayground.kr/econ/</loc></url>
+  <url><loc>https://hiplayground.kr/about/</loc></url>
+  <url><loc>https://hiplayground.kr/contact/</loc></url>
+  <url><loc>https://hiplayground.kr/privacy/</loc></url>
+  <url><loc>https://hiplayground.kr/terms/</loc></url>
   <url><loc>https://hiplayground.kr/games/01-block-stack/</loc></url>
   <url><loc>https://hiplayground.kr/games/02-star-fleet/</loc></url>
   <url><loc>https://hiplayground.kr/games/03-maze-muncher/</loc></url>
