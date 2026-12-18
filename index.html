@@ -193,6 +193,9 @@ textarea{width:100%;box-sizing:border-box;min-height:110px;border:2px solid var(
 @media (prefers-reduced-motion:reduce){.gold .b-light{animation:none}}
 .door.lab .ic{background:var(--bg);font-size:36px}
 .door.econ .ic{background:var(--sun-soft);font-size:36px}
+.door.talk .ic{background:var(--bad-soft);font-size:36px}
+.door.talk:hover .ic{animation:wiggle .5s ease}
+@keyframes wiggle{30%{transform:rotate(-10deg)}70%{transform:rotate(10deg)}}
 .lastgame b{font-family:var(--display);font-weight:400;color:var(--coral-deep)}
 
 /* 메뉴: 폰은 화면 아래 고정, 넓은 화면은 머리줄 아래 */
@@ -1268,7 +1271,9 @@ function entry(next){
       <span class="ic">🧪</span><span class="tx"><b>실험실${fresh && isNew(w) ? '<span class="newb">NEW</span>' : ''}</b><small>${fresh ? `새 도전: ${w.title}` : '이번 주 도전 · 이달의 실험'}</small></span><span class="go">▶</span></button>`;
   const econ = `<a class="door econ" href="econ/">
       <span class="ic">🪙</span><span class="tx"><b>경제교실</b><small>월급·저축·주식 배우고 내 집 마련 게임</small></span><span class="go">▶</span></a>`;
-  return stage(allDone ? 'cheer' : 'happy', say) + `<div class="doors">${allDone ? play + lab + econ + learn : learn + lab + econ + play}${last}</div>${upd}`;
+  const talk = `<a class="door talk" href="talk/">
+      <span class="ic">💌</span><span class="tx"><b>할말있어요!</b><small>좋았던 것·고칠 것·바라는 것을 콩콩이에게</small></span><span class="go">▶</span></a>`;
+  return stage(allDone ? 'cheer' : 'happy', say) + `<div class="doors">${allDone ? play + lab + econ + learn : learn + lab + econ + play}${last}${talk}</div>${upd}`;
 }
 function go(v){
   if (!VIEWS.includes(v)) v = 'entry';
